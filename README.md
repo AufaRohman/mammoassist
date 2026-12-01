@@ -4,7 +4,7 @@
 >
 > **Stack:** Python · Flask · scikit-learn · OpenCV · scikit-image · ReportLab
 > Course project (Biomedical Signal Processing), Medical Technology, ITS, 2026.
-> **My role:** _[isi: individu / kelompok, bagian yang kamu kerjakan]_
+> **My role:** Team lead. Led the group and built the core of the system: the image processing pipeline, radiomic feature extraction, model training with leakage-free validation, and the Flask web app.
 > **Result (official CBIS-DDSM test split):** _[isi setelah latih: AUC, sensitivitas, spesifisitas]_ · literature benchmark for this setup is AUC ≈ 0.80–0.86
 
 **Why it matters:** di banyak daerah di Indonesia, akses ke radiolog terbatas, sehingga kanker payudara sering ditemukan di stadium lanjut. Alat bantu seperti ini bisa membantu tenaga kesehatan memprioritaskan rujukan.
