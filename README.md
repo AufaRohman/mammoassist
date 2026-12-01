@@ -5,7 +5,7 @@
 > **Stack:** Python · Flask · scikit-learn · OpenCV · scikit-image · ReportLab
 > Course project (Biomedical Signal Processing), Medical Technology, ITS, 2026.
 > **My role:** Team lead. Led the group and built the core of the system: the image processing pipeline, radiomic feature extraction, model training with leakage-free validation, and the Flask web app.
-> **Result (official CBIS-DDSM test split):** _[isi setelah latih: AUC, sensitivitas, spesifisitas]_ · literature benchmark for this setup is AUC ≈ 0.80–0.86
+> **Result (official CBIS-DDSM test split, 378 mass images never seen in training):** AUC **0.70** (95% CI 0.64–0.76), sensitivity **0.89**, specificity **0.32**, NPV 0.82 · Gradient Boosting, picked by 5-fold patient-grouped CV (CV AUC 0.77) · the threshold favours sensitivity, so few malignant masses are missed at the cost of many false alarms · literature benchmark for this setup is AUC ≈ 0.80–0.86, so there is still a gap to close
 
 **Why it matters:** di banyak daerah di Indonesia, akses ke radiolog terbatas, sehingga kanker payudara sering ditemukan di stadium lanjut. Alat bantu seperti ini bisa membantu tenaga kesehatan memprioritaskan rujukan.
 
