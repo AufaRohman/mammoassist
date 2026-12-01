@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+# data citra pasien/dataset tidak diunggah (unduh sendiri dari Kaggle CBIS-DDSM)
+data/**
+!data/*/
+!data/*/LETAKKAN_CITRA_DI_SINI.txt
+data_lama_*/
+models/
+models_lama_*/
+storage/
+aset_motion/
+contoh_uji/
+motion/*
+!motion/BACA_SAYA.txt

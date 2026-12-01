@@ -1,0 +1,43 @@
+{# Slot motion/animasi yang diisi sendiri oleh pengguna (file di folder motion/ atau tautan). #}
+{% macro motion_slot(slot, title, hint='') -%}
+{% set m = motion(slot) %}
+<div class="motion" data-slot="{{ slot }}">
+  <div class="motion-head">
+    <div><span class="motion-tag">Motion</span> <strong>{{ title }}</strong>{% if hint %}<div class="small muted">{{ hint }}</div>{% endif %}</div>
+    <div class="motion-actions">
+      <button type="button" class="btn btn-ghost btn-sm" data-act="edit">{{ 'Ganti' if m else 'Isi motion' }}</button>
+      {% if m %}<button type="button" class="btn btn-ghost btn-sm" data-act="clear">Hapus</button>{% endif %}
+    </div>
+  </div>
+  <div class="motion-stage {{ 'is-empty' if not m }}">
+    {% if m and m.kind == 'video' %}
+      <video src="{{ url_for('motion_file', name=m.file) if m.file else m.url }}{{ '?v=%s'|format(m.mtime) if m.file }}" controls loop muted autoplay playsinline></video>
+    {% elif m and m.kind == 'image' %}
+      <img src="{{ url_for('motion_file', name=m.file) if m.file else m.url }}{{ '?v=%s'|format(m.mtime) if m.file }}" alt="{{ title }}">
+    {% elif m and m.kind == 'youtube' %}
+      <iframe src="{{ m.url }}" title="{{ title }}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+    {% elif m %}
+      <a href="{{ m.url }}" target="_blank" rel="noopener" class="motion-link">Buka motion: {{ m.url }}</a>
+    {% else %}
+      <div class="motion-empty">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>
+        <div><strong>Tempat motion/animasi</strong><br>
+          Klik <b>Isi motion</b> untuk mengunggah video (MP4/WebM), GIF, atau gambar, atau menempel tautan (mis. YouTube).<br>
+          <span class="muted">Bisa juga menaruh file langsung di folder <code>motion/</code> dengan nama <code>{{ slot }}.mp4</code>.</span></div>
+      </div>
+    {% endif %}
+  </div>
+  <form class="motion-form" hidden>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <label class="btn btn-ghost btn-sm" style="cursor:pointer">Pilih file…<input type="file" name="file" accept="video/mp4,video/webm,video/ogg,image/*" hidden></label>
+      <span class="small muted motion-fname">belum ada file</span>
+    </div>
+    <div class="row" style="gap:8px;margin-top:8px">
+      <input type="url" name="url" placeholder="atau tempel tautan: https://…" style="flex:1">
+      <button class="btn btn-primary btn-sm" type="submit">Simpan</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-act="cancel">Batal</button>
+    </div>
+    <div class="small muted" style="margin-top:6px">Maks. 40 MB. File disimpan di folder <code>motion/</code> aplikasi dan tetap ada saat aplikasi diperbarui.</div>
+  </form>
+</div>
+{%- endmacro %}

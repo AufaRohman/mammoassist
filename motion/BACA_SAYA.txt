@@ -1,0 +1,16 @@
+FOLDER MOTION - video/animasi penjelas di menu "Cara Kerja"
+
+Cara 1 (paling mudah): buka halaman tahap di aplikasi, klik "Isi motion", pilih file atau tempel tautan.
+Cara 2: taruh file di folder ini dengan nama sesuai slot:
+
+  1-akuisisi.mp4          -> Tahap 1 Akuisisi citra
+  2-preprocessing.mp4     -> Tahap 2 Preprocessing
+  3-processing.mp4        -> Tahap 3 Processing
+  4a-segmentasi.mp4       -> Tahap 4a Segmentasi
+  4b-ekstraksi-fitur.mp4  -> Tahap 4b Ekstraksi fitur
+  4c-klasifikasi.mp4      -> Tahap 4c Klasifikasi
+  5-visualisasi.mp4       -> Tahap 5 Visualisasi & interpretasi
+
+Format: .mp4 .webm .gif .png .jpg .webp .svg (maks. 40 MB lewat aplikasi).
+Tautan YouTube disimpan di tautan.json (butuh internet saat diputar).
+Folder ini tidak ikut tertimpa saat aplikasi diperbarui.

@@ -1,0 +1,135 @@
+{% extends "stage_base.html" %}
+{% block lead %}Tahap memperjelas gambar: kontras ditingkatkan dengan CLAHE supaya batas massa dengan jaringan sekitarnya lebih tegas, lalu tepi-tepi struktur disorot.{% endblock %}
+{% block io_in %}Potongan massa 512 × 512 yang sudah bersih{% endblock %}
+{% block io_out %}Potongan massa dengan kontras lebih jelas + peta tepi{% endblock %}
+{% block interactive %}
+<section class="pg-card" id="coba" data-panel-init="clahe">
+  <h2>Coba: perjelas kontras (CLAHE)</h2>
+  <p class="pg-hint">Geser <b>kekuatan</b> dan <b>jumlah petak</b>. Lihat gambar dan histogramnya berubah.</p>
+  <div class="pg-grid">
+    <div class="ba" id="ba-clahe"><img class="ba-after" alt="Sesudah CLAHE"><img class="ba-before" alt="Sebelum"><span class="ba-lbl l">Sebelum</span><span class="ba-lbl r">Sesudah CLAHE</span><input type="range" min="0" max="100" value="50" aria-label="Geser untuk membandingkan Sebelum dan Sesudah CLAHE"></div>
+    <div class="pg-side">
+      <label class="ctl">Kekuatan (clip limit) <output id="pg-clip-v"></output><input type="range" id="pg-clip" min="0" max="6" step="0.5" value="2"></label>
+      <label class="ctl">Jumlah petak <output id="pg-tiles-v"></output><input type="range" id="pg-tiles" min="2" max="16" step="2" value="8"></label>
+      <button type="button" class="btn btn-ghost btn-sm" data-panel="clahe" data-reset="pg-clip=2,pg-tiles=8">Setelan aplikasi (2, 8×8)</button>
+      <div class="hist-pair">
+        <div><div class="small muted">Histogram sebelum · sebaran <b id="std-before"></b></div><div id="hist-before"></div></div>
+        <div><div class="small muted">Histogram sesudah · sebaran <b id="std-after"></b></div><div id="hist-after"></div></div>
+      </div>
+      <div class="pg-note">Sebaran kecerahan <span id="std-note"></span>. Kekuatan terlalu besar membuat noise ikut menguat; karena itu dibatasi 2.</div>
+    </div>
+  </div>
+</section>
+<section class="pg-card" id="coba-tepi" data-panel-init="edges">
+  <h2>Coba: deteksi tepi (Canny)</h2>
+  <p class="pg-hint">Ambang rendah = lebih banyak garis (termasuk noise); ambang tinggi = hanya tepi yang kuat.</p>
+  <div class="pg-grid">
+    <figure class="pg-fig"><img id="edges-img" alt="Peta tepi"><figcaption>Garis kuning = tepi yang terdeteksi (<span id="edge-pct"></span> piksel)</figcaption></figure>
+    <div class="pg-side">
+      <label class="ctl">Ambang bawah <output id="pg-lo-v"></output><input type="range" id="pg-lo" min="5" max="150" step="5" value="40"></label>
+      <label class="ctl">Ambang atas <output id="pg-hi-v"></output><input type="range" id="pg-hi" min="20" max="300" step="5" value="110"></label>
+      <button type="button" class="btn btn-ghost btn-sm" data-panel="edges" data-reset="pg-lo=40,pg-hi=110">Setelan aplikasi (40 / 110)</button>
+      <div class="pg-note">Massa jinak biasanya dikelilingi garis tepi yang <b>membulat</b>; massa ganas memperlihatkan garis <b>tidak beraturan</b> atau memancar.</div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block intinya %}
+<li><b>CLAHE</b> memperjelas kontras per petak 8×8, sehingga batas massa lebih tegas.</li>
+<li>Histogram yang tadinya <b>menumpuk</b> menjadi <b>menyebar</b>, tanda kontras lebih baik.</li>
+<li><b>Deteksi tepi</b> menyorot garis batas yang nanti diukur di tahap analisis.</li>
+{% endblock %}
+{% block motion %}
+<section id="motion" class="motion-sec">
+  <h2>Lihat prosesnya</h2>
+  {{ motion_slot('3-processing', 'Animasi tahap processing (CLAHE & deteksi tepi)', 'Saran isi: gambar dibagi 8×8 petak → kontras tiap petak diatur → histogram melebar → garis tepi muncul.') }}
+</section>
+{% endblock %}
+{% block detail %}
+
+
+<section id="ringkas">
+  <h2>Penjelasan singkat</h2>
+  <p>Di mamografi, massa dan jaringan padat di sekitarnya sering tampak sama-sama abu-abu. Perbedaannya kecil, misalnya 120 vs 135, sehingga tepi massa sulit dibedakan.
+    Processing <b>memperbesar perbedaan kecil itu</b> agar tepi massa lebih jelas, baik bagi mata maupun bagi perhitungan di tahap berikutnya.</p>
+  <div class="analogy"><span class="analogy-l">Analogi</span>
+    Seperti fitur <b>HDR</b> di kamera HP: bagian gelap dan terang diperjelas masing-masing, bukan dengan menaikkan kecerahan seluruh foto sekaligus.</div>
+</section>
+
+<section id="cara-kerja">
+  <h2>Cara kerja CLAHE</h2>
+  <p><b>CLAHE</b> = <i>Contrast Limited Adaptive Histogram Equalization</i>. Dipecah per kata:</p>
+  <ol class="howsteps">
+    <li><b>Histogram</b>: hitung berapa banyak piksel untuk tiap tingkat kecerahan 0–255. Gambar yang "kusam" punya histogram sempit, karena semua piksel bernilai mirip.</li>
+    <li><b>Equalization (pemerataan)</b>: nilai-nilai yang berdesakan itu "direntangkan" ke rentang yang lebih lebar. Contoh: 110–140 menjadi 60–200. Perbedaan 15 angka berubah menjadi sekitar 70 angka.</li>
+    <li><b>Adaptive (per petak)</b>: gambar dibagi menjadi <b>8 × 8 = 64 petak</b>, dan setiap petak diratakan sendiri sesuai isinya. Area gelap dan terang sama-sama diperjelas.
+      Sambungan antar petak dihaluskan agar tidak tampak kotak-kotak.</li>
+    <li><b>Contrast limited (dibatasi)</b>: penguatan dibatasi dengan <i>clip limit</i> <b>2,0</b>. Tanpa batas ini, noise ikut membesar dan gambar menjadi kasar.</li>
+  </ol>
+  {% set pro = (ex.details.pipeline.processing if ex and ex.details and ex.details.pipeline) %}
+  {% if pro and pro.contrast_before %}
+  <div class="worked"><div class="worked-text">
+    <p><b>Pada pemeriksaan terakhir:</b> sebaran kecerahan (simpangan baku) naik dari <b>{{ pro.contrast_before|num(1) }}</b> menjadi <b>{{ pro.contrast_after|num(1) }}</b>.
+      Makin besar angkanya, makin lebar perbedaan terang-gelap, dan makin jelas strukturnya.</p></div></div>
+  {% endif %}
+</section>
+
+<section id="histogram">
+  <h2>Membaca histogram sebelum dan sesudah</h2>
+  {% if ex and ex.images.step_hist %}
+  <figure class="ex-fig wide"><img src="{{ ex.images.step_hist }}" alt="Histogram sebelum dan sesudah CLAHE"><figcaption>Histogram pemeriksaan terakhir. Sumbu mendatar: kecerahan (hitam → putih); tinggi batang: jumlah piksel.</figcaption></figure>
+  {% endif %}
+  <div class="tip"><span class="tip-l">Petunjuk</span><ul>
+    <li><b>Batang menumpuk di satu tempat</b> (sempit) = gambar kusam, banyak piksel bernilai hampir sama.</li>
+    <li><b>Batang menyebar</b> ke kiri dan kanan = kontras lebih baik; ini yang diharapkan sesudah CLAHE.</li>
+    <li>Gundukan kecil di sisi kanan biasanya adalah <b>massa</b> (lebih padat, lebih terang).</li></ul></div>
+</section>
+
+<section id="tepi">
+  <h2>Deteksi tepi (Canny)</h2>
+  <p>Tepi adalah tempat angka piksel <b>berubah mendadak</b>, misalnya dari 60 ke 200. Metode <b>Canny</b> menemukannya dalam 4 langkah:</p>
+  <ol class="howsteps">
+    <li><b>Haluskan</b> gambar (Gaussian 5 × 5) supaya noise tidak dianggap tepi.</li>
+    <li><b>Hitung gradien</b>: seberapa besar dan ke arah mana kecerahan berubah di tiap titik (operator Sobel).</li>
+    <li><b>Tipiskan</b>: hanya puncak perubahan yang dipertahankan, sehingga tepi menjadi garis setebal 1 piksel.</li>
+    <li><b>Dua ambang (40 dan 110)</b>: perubahan di atas 110 pasti tepi; perubahan 40–110 hanya dianggap tepi bila tersambung ke tepi yang kuat.</li>
+  </ol>
+  {% if ex and ex.images.step_edges %}
+  <div class="ex-row">
+    <figure class="ex-fig"><img src="{{ ex.images.step_denoise }}" alt=""><figcaption>Sebelum CLAHE</figcaption></figure><span class="ex-arrow">→</span>
+    <figure class="ex-fig"><img src="{{ ex.images.processed }}" alt=""><figcaption>Sesudah CLAHE</figcaption></figure><span class="ex-arrow">→</span>
+    <figure class="ex-fig"><img src="{{ ex.images.step_edges }}" alt=""><figcaption>Tepi (garis kuning)</figcaption></figure>
+  </div>
+  {% endif %}
+  <p class="small muted">Peta tepi ditampilkan untuk membantu mata. Ukuran ketajaman tepi yang dipakai model dihitung tersendiri di tahap Analisis, tepat di garis batas massa hasil segmentasi.</p>
+</section>
+
+<section id="petunjuk">
+  <h2>Cara membaca di hasil analisis</h2>
+  <div class="tip"><span class="tip-l">Petunjuk</span><ul>
+    <li>Pada <b>Sesudah CLAHE</b>, batas massa seharusnya lebih mudah dilihat daripada di gambar preprocessing.</li>
+    <li>Pada <b>peta tepi</b>, massa jinak biasanya dikelilingi garis tepi yang <b>membulat dan menyambung</b>; massa ganas memperlihatkan garis <b>tidak beraturan</b> atau
+      garis-garis yang memancar keluar.</li>
+    <li>Bila gambar sesudah CLAHE tampak sangat berbintik, kualitas gambar asli mungkin rendah; perhatikan peringatan kualitas.</li></ul></div>
+</section>
+
+<section id="istilah">
+  <h2>Istilah</h2>
+  <dl class="gloss">
+    <dt>Kontras</dt><dd>Perbedaan antara bagian terang dan gelap.</dd>
+    <dt>Histogram</dt><dd>Grafik jumlah piksel untuk tiap tingkat kecerahan.</dd>
+    <dt>Clip limit</dt><dd>Batas penguatan kontras pada CLAHE agar noise tidak ikut menguat.</dd>
+    <dt>Gradien</dt><dd>Besar dan arah perubahan kecerahan antar piksel bertetangga.</dd>
+    <dt>Canny</dt><dd>Metode deteksi tepi klasik yang menghasilkan garis tepi tipis dan bersambung.</dd>
+  </dl>
+</section>
+
+<section id="tanya">
+  <h2>Pertanyaan umum</h2>
+  <details class="faq"><summary>Apa bedanya preprocessing dan processing?</summary>
+    <p>Preprocessing <b>menyiapkan</b> gambar (potong, buang noise, samakan ukuran). Processing <b>memperbaiki tampilan</b> agar informasinya lebih jelas (kontras, tepi).
+      Keduanya belum mengambil keputusan apa pun.</p></details>
+  <details class="faq"><summary>Apakah CLAHE mengubah isi gambar?</summary>
+    <p>Tidak menambah atau menghapus struktur; hanya merentangkan perbedaan terang-gelap yang sudah ada. Massa tetap di tempat dan bentuknya sama.</p></details>
+</section>
+{% endblock %}

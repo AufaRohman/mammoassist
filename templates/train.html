@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Latih Model{% endblock %}
+{% block content %}
+{% set st = engine_status %}{% set counts = scan.counts %}{% set total = counts.values()|sum %}
+<div class="page-head">
+  <div>
+    <h1>Latih Model</h1>
+    <p>Latih model dari citra di folder data. Model yang selesai dilatih langsung dipakai aplikasi.</p>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><div><h2>Dataset</h2><p class="mono" style="word-break:break-all">{{ data_dir }}</p></div>
+        <span class="badge badge-neutral">{{ dataset_info.source }}</span></div>
+      <div class="card-pad stack">
+        <div class="class-bars">{% for c in CLASSES %}{% set n = counts[c] %}
+          <div class="class-bar"><span>{{ CLASS_LABELS[c] }}{% if c == 'normal' %} <span class="hint">(opsional)</span>{% endif %}</span>
+            <div class="bar {{ 'mal' if c == 'malignant' }}"><span style="width:{{ (100 * n / total)|round(1) if total else 0 }}%"></span></div>
+            <span class="num">{{ n }}</span></div>{% endfor %}
+        </div>
+        <p class="small muted">Total {{ total }} citra. File mask (nama berisi "_mask") dilewati otomatis: {{ scan.masks_skipped }}.
+          Jenis citra: {{ 'potongan area tumor (ROI)' if dataset_info.input_type == 'roi' else 'mamografi utuh' }}.</p>
+        {% if scan.found_dirs %}
+        <div class="small">
+          <div class="muted" style="margin-bottom:4px">Folder yang dikenali:</div>
+          {% for d, c, n in scan.found_dirs %}<div class="mono">data\{{ d|replace('/', '\\') }} → {{ CLASS_LABELS[c] }} ({{ n }} citra)</div>{% endfor %}
+        </div>
+        {% endif %}
+        {% if scan.ready %}
+          {% set act = scan.active_classes %}{% set vals = act|map('extract', counts)|list %}{% set lo = vals|min %}{% set hi = vals|max %}
+          <div class="alert alert-ok"><div>Dataset siap dilatih dengan {{ act|length }} kelas{% if 'normal' not in act %} (jinak dan ganas){% endif %}.{% if hi > 3 * lo %} Jumlah antarkelas cukup timpang; model memakai pembobotan kelas untuk mengimbanginya.{% endif %}</div></div>
+        {% else %}
+          <div class="alert alert-warn"><div><strong>Dataset belum siap.</strong> {{ scan.problems|join(' ') }} Kelas normal boleh dikosongkan. Susun folder seperti ini,
+            atau pakai <span class="mono">Siapkan CBIS-DDSM.bat</span> untuk menyusun dataset CBIS-DDSM otomatis:
+            <pre class="mono small" style="margin:8px 0 0">data\
+  normal\      ← citra normal (opsional)
+  benign\      ← citra tumor jinak
+  malignant\   ← citra tumor ganas</pre>
+            Folder kelas boleh berada di dalam subfolder, dan nama seperti "Benign cases" atau "malignant_images" juga dikenali.
+            Setelah memindahkan file, <a href="">muat ulang halaman ini</a>.
+            {% if scan.top_entries %}<div style="margin-top:10px"><strong>Isi folder data saat ini:</strong>
+              {% for e in scan.top_entries[:12] %}<div class="mono small">{{ e }}</div>{% endfor %}</div>
+            {% else %}<div style="margin-top:10px"><strong>Folder data ini masih kosong.</strong> Pastikan Anda menyalin citra ke folder yang tertulis di atas.</div>{% endif %}
+          </div></div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Pengaturan pelatihan</h2></div>
+      <div class="card-pad stack">
+        <div class="choice" style="grid-template-columns:1fr">
+          <label><span class="t"><input type="checkbox" id="eng-classic" checked disabled>Machine learning klasik</span>
+            <span class="s">Fitur tekstur, tepi, bentuk, dan 11 ciri radiomik + perbandingan 3 algoritma (Logistic Regression, Random Forest, Gradient Boosting) dengan validasi silang berkelompok. Cukup CPU, tanpa internet.</span></label>
+        </div>
+        <button class="btn btn-primary btn-block" id="start" {{ 'disabled' if not scan.ready }}>Mulai pelatihan</button>
+        <button class="btn btn-danger btn-block" id="stop" type="button" hidden>Hentikan pelatihan</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div><h2>Proses pelatihan</h2><p id="stage">Belum dimulai</p></div>
+      <span class="small muted" id="elapsed"></span>
+    </div>
+    <div class="card-pad stack">
+      <div class="progress"><span id="bar" style="width:0"></span></div>
+      <div class="row small"><span id="pct">0%</span><span class="spacer"></span><span class="muted">Halaman ini boleh ditinggal; pelatihan tetap berjalan.</span></div>
+      <div class="console" id="log">Log pelatihan akan tampil di sini.</div>
+      <div id="done" hidden></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/train.js') }}"></script>
+{% endblock %}

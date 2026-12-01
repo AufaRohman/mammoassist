@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% from "_motion.html" import motion_slot with context %}
+{% block title %}{{ stage.n }}. {{ stage.title }} · Cara Kerja{% endblock %}
+{% block content %}
+<nav class="crumb small"><a href="{{ url_for('howto_page') }}">Cara Kerja</a> <span>›</span> Tahap {{ stage.n }}</nav>
+
+<div class="stage-rail" aria-label="Posisi tahap dalam alur">
+  {% for s_ in STAGES %}
+  <a href="{{ url_for('stage_page', slug=s_.slug) }}" class="rail-item {{ 'on' if s_.slug == stage.slug }} {{ 'done' if loop.index0 < STAGES.index(stage) }}">
+    <span class="rail-n">{{ s_.n }}</span><span class="rail-t">{{ s_.title }}</span></a>
+  {% if not loop.last %}<span class="rail-line"></span>{% endif %}
+  {% endfor %}
+</div>
+
+<header class="stage-hero">
+  <div class="stage-num">{{ stage.n }}</div>
+  <div>
+    <div class="small muted">Tahap {{ stage.n }} dari 5</div>
+    <h1>{{ stage.title }}</h1>
+    <p class="stage-lead">{% block lead %}{% endblock %}</p>
+  </div>
+</header>
+
+<div class="io-strip">
+  <div class="io-box"><span class="io-l">Masuk</span>{% block io_in %}{% endblock %}</div>
+  <div class="io-arrow">→ {{ stage.title }} →</div>
+  <div class="io-box out"><span class="io-l">Keluar</span>{% block io_out %}{% endblock %}</div>
+</div>
+
+<div class="stage-layout">
+  <article class="stage-main">
+    <div class="pg-src" id="pg-src">
+      <span class="small muted">Gambar yang dipakai:</span>
+      <button type="button" data-src="latest" {{ 'disabled title="Belum ada pemeriksaan"' if not (ex and ex.images.step_crop) }}>Pemeriksaan terakhir</button>
+      <button type="button" data-src="demo-benign">Contoh jinak</button>
+      <button type="button" data-src="demo-malignant">Contoh ganas</button>
+      <button type="button" data-src="upload">Unggah gambar…</button>
+      <input type="file" id="pg-file" accept=".png,.jpg,.jpeg,.bmp,.tif,.tiff,.pgm,.dcm" hidden>
+      <span class="pg-src-label small" id="pg-src-label"></span>
+      <span class="pg-spin" aria-hidden="true"></span>
+    </div>
+
+    {% block interactive %}{% endblock %}
+
+    <section id="intinya" class="intinya">
+      <h2>Intinya</h2>
+      <ul>{% block intinya %}{% endblock %}</ul>
+    </section>
+
+    {% block motion %}{% endblock %}
+
+    <details class="more" id="detail">
+      <summary><span>Baca detail</span> <span class="small muted">penjelasan lengkap, contoh hitungan, istilah, dan pertanyaan umum</span></summary>
+      <div class="more-body">{% block detail %}{% endblock %}</div>
+    </details>
+
+    <nav class="stage-nav">
+      {% if prev %}<a class="btn btn-ghost" href="{{ url_for('stage_page', slug=prev.slug) }}">← {{ prev.n }}. {{ prev.title }}</a>{% else %}<a class="btn btn-ghost" href="{{ url_for('howto_page') }}">← Ringkasan alur</a>{% endif %}
+      <span class="spacer"></span>
+      {% if next %}<a class="btn btn-primary" href="{{ url_for('stage_page', slug=next.slug) }}">{{ next.n }}. {{ next.title }} →</a>{% else %}<a class="btn btn-primary" href="{{ url_for('index') }}">Coba analisis sekarang →</a>{% endif %}
+    </nav>
+  </article>
+  <aside class="stage-toc" aria-label="Isi halaman">
+    <div class="toc-card"><div class="small muted" style="margin-bottom:6px">Isi halaman</div><ol id="toc"></ol></div>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  // daftar isi otomatis dari judul bagian
+  (() => {
+    const toc = document.getElementById('toc');
+    document.querySelectorAll('.stage-main > section[id] > h2, .stage-main > .pg-card[id] > h2').forEach(h => {
+      const li = document.createElement('li');
+      li.innerHTML = `<a href="#${h.parentElement.id}">${h.textContent}</a>`;
+      toc.appendChild(li);
+    });
+    const li = document.createElement('li');
+    li.innerHTML = '<a href="#detail">Baca detail</a>';
+    li.querySelector('a').addEventListener('click', () => { document.getElementById('detail').open = true; });
+    toc.appendChild(li);
+    if (location.hash) {  // tautan langsung ke bagian di dalam "Baca detail"
+      const t = document.querySelector(location.hash);
+      if (t && t.closest('details.more')) t.closest('details.more').open = true;
+    }
+  })();
+  window.PG_META = {{ pg_meta|tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/motion.js') }}"></script>
+<script src="{{ url_for('static', filename='js/playground.js') }}"></script>
+{% endblock %}

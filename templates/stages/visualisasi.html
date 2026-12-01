@@ -1,0 +1,132 @@
+{% extends "stage_base.html" %}
+{% block lead %}Tahap akhir: hasil perhitungan ditampilkan dalam bentuk yang mudah dibaca, yaitu peluang ganas, kategori risiko, rekomendasi, alasan (ciri yang mirip jinak/ganas), peta perhatian, dan laporan PDF.{% endblock %}
+{% block io_in %}Peluang ganas + nilai 11 ciri + peta pengaruh{% endblock %}
+{% block io_out %}Keputusan pendukung yang bisa dijelaskan: rujuk biopsi atau pemantauan{% endblock %}
+{% block interactive %}
+<section class="pg-card" id="coba" data-panel-init="result">
+  <h2>Coba: bagaimana hasil dibaca</h2>
+  <p class="pg-hint">Geser peluang ganas dan lihat <b>kategori</b> serta <b>rekomendasi</b> berubah, persis seperti aturan di aplikasi.</p>
+  <div class="pg-grid">
+    <div class="result-hero sim" id="sim-hero">
+      <div class="hero-top"><div><div class="hero-label">Peluang ganas</div><div class="big-num" id="sim-p">–</div></div><div id="sim-badge"></div></div>
+      <div class="gauge" aria-hidden="true"><span class="gauge-thr" id="sim-thr"></span><span class="gauge-mark" id="sim-mark"></span></div>
+      <p class="rec" id="sim-rec"></p>
+    </div>
+    <div class="pg-side">
+      <label class="ctl">Peluang ganas <output id="pg-p-v"></output><input type="range" id="pg-p" min="0" max="100" value="50"></label>
+      <p class="small muted" id="sim-real"></p>
+      <p class="small" id="sim-rule"></p>
+      <div class="pg-note">Garis tegak pada meteran = <b>ambang rujukan</b>. Di kanan garis → <b>rujuk</b>. Sedikit di bawahnya → <b>perlu ditinjau</b> radiolog.</div>
+    </div>
+  </div>
+</section>
+{% if ex and ex.images.overlay %}
+<section class="pg-card" id="peta-coba">
+  <h2>Bandingkan: citra vs peta perhatian</h2>
+  <p class="pg-hint">Dari pemeriksaan terakhir. Merah = bagian yang paling memengaruhi keputusan model (bukan batas tumor).</p>
+  <div class="pg-grid">
+    <div class="ba" id="ba-heat" style="--pos:50%"><img class="ba-after" src="{{ ex.images.overlay }}" alt="Peta perhatian"><img class="ba-before" src="{{ ex.images.processed }}" alt="Citra"><span class="ba-lbl l">Citra</span><span class="ba-lbl r">Peta perhatian</span><input type="range" min="0" max="100" value="50" aria-label="Geser"></div>
+    {% if ex.images.step_seg %}<figure class="pg-fig"><img src="{{ ex.images.step_seg }}" alt=""><figcaption>Batas massa yang sebenarnya diukur (garis hijau)</figcaption></figure>{% endif %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+{% block intinya %}
+<li><b>Peluang ganas</b> dibandingkan dengan <b>ambang rujukan</b> → kategori risiko tinggi / perlu ditinjau / rendah.</li>
+<li>Tabel ciri menunjukkan <b>alasan</b>: ciri mana yang mirip massa jinak dan mana yang mirip ganas.</li>
+<li>Peta perhatian, laporan PDF, dan grafik tren pasien melengkapi hasil. Ini <b>alat bantu</b>, bukan diagnosis.</li>
+{% endblock %}
+{% block motion %}
+<section id="motion" class="motion-sec">
+  <h2>Lihat prosesnya</h2>
+  {{ motion_slot('5-visualisasi', 'Animasi visualisasi & interpretasi', 'Saran isi: jarum peluang bergerak melewati garis ambang → badge risiko muncul → tabel ciri menyala jinak/ganas → laporan PDF.') }}
+</section>
+{% endblock %}
+{% block detail %}
+{% set an = ex.details.analysis if ex and ex.details and ex.details.analysis else None %}
+
+
+<section id="ringkas">
+  <h2>Penjelasan singkat</h2>
+  <p>Angka-angka dari tahap analisis tidak berguna jika tidak bisa dibaca dokter atau pasien. Tahap ini <b>menerjemahkan angka menjadi informasi</b>:
+    seberapa besar kemungkinan ganas, apa yang sebaiknya dilakukan, dan <b>mengapa</b> model berpendapat begitu.</p>
+  <div class="analogy"><span class="analogy-l">Analogi</span>
+    Seperti hasil laboratorium: bukan hanya angka "Hb 9", tetapi juga nilai normalnya, tanda bila di luar batas, dan saran dokter.</div>
+</section>
+
+<section id="bagian">
+  <h2>Bagian-bagian hasil dan cara membacanya</h2>
+  <ol class="howsteps">
+    <li><b>Peluang ganas + meteran.</b> Angka besar (mis. 72%) adalah keyakinan model bahwa massa ini ganas. Garis tegak pada meteran = <b>ambang rujukan</b>.
+      Penanda di kanan garis berarti di atas ambang.</li>
+    <li><b>Kategori risiko</b> (merah/kuning/hijau) dan <b>rekomendasi</b>: <span class="badge badge-tinggi">Risiko tinggi</span> → rujuk, pertimbangkan biopsi;
+      <span class="badge badge-tinjau">Perlu ditinjau</span> → minta radiolog meninjau; <span class="badge badge-rendah">Risiko rendah</span> → pemantauan berkala.</li>
+    <li><b>Alur pemrosesan citra</b>: gambar tiap tahap 1–5, untuk memeriksa apakah setiap langkah berjalan wajar (massa di tengah, segmentasi pas).</li>
+    <li><b>Tabel "Bagaimana jinak dan ganas dibedakan"</b>: tiap ciri pasien dibandingkan dengan nilai khas massa jinak dan ganas (lihat contoh di bawah).</li>
+    <li><b>Peluang per kelas</b>: batang jinak vs ganas; jumlahnya 100%.</li>
+    <li><b>Peta perhatian</b>: warna merah/kuning = bagian gambar yang paling memengaruhi keputusan model.</li>
+    <li><b>Laporan PDF dan riwayat pasien</b>: bisa diunduh, dan pemeriksaan berulang pada pasien yang sama membentuk <b>grafik tren</b> untuk pemantauan.</li>
+  </ol>
+</section>
+
+<section id="tabel-ciri">
+  <h2>Membaca tabel ciri jinak vs ganas</h2>
+  <div class="worked"><div class="worked-text">
+    <p><b>Contoh satu baris:</b> Kebulatan bentuk — Pasien <b>0,45</b> · Khas jinak <b>0,78</b> · Khas ganas <b>0,52</b>.</p>
+    <p>Nilai pasien (0,45) lebih dekat ke nilai khas <b>ganas</b> (0,52) daripada jinak (0,78), sehingga ciri ini ditandai <span class="badge badge-tinggi">ganas</span>.
+      Di kolom Posisi, titik merah berada di sisi kanan (ganas).</p>
+    <p>Kolom <b>AUC</b> menunjukkan seberapa bisa dipercaya ciri itu: 0,80 berarti ciri yang kuat; 0,55 atau kurang berarti lemah (baris dibuat pudar dan tidak dihitung).</p>
+  </div></div>
+  <div class="tip"><span class="tip-l">Petunjuk</span><ul>
+    <li>Baca <b>ringkasan</b> di atas tabel dulu: berapa ciri yang mengarah ke ganas dan berapa ke jinak.</li>
+    <li>Fokus pada ciri dengan <b>AUC tertinggi</b> (paling atas). Biasanya itu ciri bentuk dan tepi, sesuai BI-RADS.</li>
+    <li>Arahkan kursor ke nama ciri untuk penjelasan singkat, atau buka <b>"Cara membaca tiap ciri"</b>.</li>
+    <li>Tabel adalah <b>alasan yang bisa dibaca manusia</b>; peluang akhir tetap dihitung model dari semua fitur. Bila tabel dan peluang tampak bertentangan, kasus itu layak ditinjau radiolog.</li></ul></div>
+  {% if an and an.rows %}
+  <p><b>Dari pemeriksaan terakhir (#{{ ex.exam.id }}):</b> {{ an.n_toward_malignant }} dari {{ an.n_useful }} ciri yang membedakan lebih mirip ganas.
+    {% if an.toward_malignant %}Mengarah ke ganas: {{ an.toward_malignant|join(', ')|lower }}.{% endif %}
+    {% if an.toward_benign %}Mengarah ke jinak: {{ an.toward_benign|join(', ')|lower }}.{% endif %}</p>
+  {% endif %}
+</section>
+
+<section id="peta">
+  <h2>Membaca peta perhatian</h2>
+  <p>Peta perhatian dibuat dengan cara <b>menutup</b> bagian-bagian kecil gambar satu per satu (diganti versi yang dikaburkan), lalu melihat
+    <b>seberapa besar peluang turun</b>. Bagian yang bila ditutup membuat peluang turun banyak berarti penting bagi keputusan, dan diberi warna merah. Metode ini disebut <i>occlusion map</i>.</p>
+  {% if ex and ex.images.overlay %}
+  <div class="ex-row"><figure class="ex-fig"><img src="{{ ex.images.overlay }}" alt=""><figcaption>Peta perhatian pemeriksaan terakhir</figcaption></figure></div>
+  {% endif %}
+  <div class="tip"><span class="tip-l">Petunjuk</span><ul>
+    <li>Warna merah <b>di tepi massa</b> berarti model memperhatikan tepi; ini sesuai cara radiolog menilai.</li>
+    <li>Warna merah <b>jauh dari massa</b> berarti model mungkin terpengaruh hal lain; tinjau hasilnya dengan hati-hati.</li>
+    <li>Peta ini <b>bukan batas tumor</b>; batas massa ada pada gambar segmentasi (garis hijau).</li></ul></div>
+</section>
+
+<section id="batas">
+  <h2>Batasan yang perlu diingat</h2>
+  <ul class="feat-groups">
+    <li>Aplikasi ini adalah <b>alat bantu</b>, bukan alat diagnosis. Diagnosis pasti tetap melalui <b>biopsi (histopatologi)</b>.</li>
+    <li>Model dilatih pada data CBIS-DDSM (pasien Amerika, mamografi film yang dipindai); kinerjanya pada alat dan populasi lain bisa berbeda.</li>
+    <li>Hasil bergantung pada kotak yang ditarik dan kualitas gambar; perhatikan peringatan kualitas dan label kualitas segmentasi.</li>
+  </ul>
+</section>
+
+<section id="istilah">
+  <h2>Istilah</h2>
+  <dl class="gloss">
+    <dt>Ambang rujukan</dt><dd>Batas peluang ganas; di atasnya pasien disarankan dirujuk.</dd>
+    <dt>Occlusion map</dt><dd>Peta pengaruh yang dibuat dengan menutup bagian gambar satu per satu.</dd>
+    <dt>Median</dt><dd>Nilai tengah setelah data diurutkan; dipakai sebagai "nilai khas" jinak/ganas.</dd>
+    <dt>Interpretasi</dt><dd>Menafsirkan hasil angka menjadi makna klinis.</dd>
+  </dl>
+</section>
+
+<section id="tanya">
+  <h2>Pertanyaan umum</h2>
+  <details class="faq"><summary>Peluang ganas 30%, apakah berarti aman?</summary>
+    <p>Belum tentu. Bandingkan dengan ambang dan lihat kategorinya. Angka di bawah ambang berarti model tidak menemukan cukup tanda keganasan,
+      tetapi pemantauan tetap dianjurkan dan keputusan akhir ada pada dokter.</p></details>
+  <details class="faq"><summary>Bagaimana memantau perubahan dari waktu ke waktu?</summary>
+    <p>Gunakan kode pasien yang sama setiap pemeriksaan. Halaman <b>Riwayat Pasien</b> menampilkan grafik peluang ganas dari pemeriksaan ke pemeriksaan.</p></details>
+</section>
+{% endblock %}

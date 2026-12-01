@@ -1,0 +1,2 @@
+Letakkan citra mamografi tumor ganas (malignant) di folder ini.
+File mask dengan nama berisi "_mask" akan dilewati otomatis.

@@ -1,0 +1,212 @@
+{% extends "stage_base.html" %}
+{% block lead %}Tahap inti: massa dipisahkan dari jaringan sekitarnya (segmentasi), ciri-cirinya diukur menjadi angka (ekstraksi fitur), lalu model machine learning menghitung peluang ganas (klasifikasi).{% endblock %}
+{% block io_in %}Potongan massa yang sudah jelas kontrasnya{% endblock %}
+{% block io_out %}Mask massa → ±1.871 angka ciri → peluang ganas 0–100%{% endblock %}
+{% block interactive %}
+<section class="pg-card" id="segmentasi" data-panel-init="segment">
+  <h2>4a. Coba: segmentasi massa</h2>
+  <p class="pg-hint">Semua piksel yang lebih terang dari <b>ambang</b> (garis merah) dianggap massa. Otsu memilih ambang otomatis; matikan "Otomatis" untuk menggeser sendiri.</p>
+  <div class="pg-grid">
+    <div class="ba" id="ba-seg"><img class="ba-after" alt="Hasil segmentasi"><img class="ba-before" alt="Sesudah CLAHE"><span class="ba-lbl l">Sesudah CLAHE</span><span class="ba-lbl r">Hasil segmentasi</span><input type="range" min="0" max="100" value="50" aria-label="Geser untuk membandingkan Sesudah CLAHE dan Hasil segmentasi"></div>
+    <div class="pg-side">
+      <div id="seg-hist"></div>
+      <label class="switch"><input type="checkbox" id="pg-auto" checked><span>Otomatis (Otsu, seperti aplikasi)</span></label>
+      <label class="ctl">Ambang <output id="pg-t-v"></output><input type="range" id="pg-t" min="20" max="250" step="1" value="130"></label>
+      <label class="ctl">Perapian (morfologi) <output id="pg-morph-v"></output><input type="range" id="pg-morph" min="1" max="13" step="2" value="5"></label>
+      <p class="small" id="seg-info"></p>
+      <div class="row" style="gap:10px;align-items:flex-start"><img id="seg-mask" class="seg-mask" alt="Mask"><p class="small muted">Mask: putih = massa. Garis hijau = tepi, kuning putus-putus = "bungkus karet", titik merah = lekukan/duri.</p></div>
+    </div>
+  </div>
+  <div class="motion-after">{{ motion_slot('4a-segmentasi', 'Animasi segmentasi', 'Saran isi: garis ambang Otsu bergeser di histogram → piksel terang jadi putih → bintik dibuang → kontur hijau.') }}</div>
+</section>
+<section class="pg-card" id="ekstraksi-fitur">
+  <h2>4b. Ciri massa yang terukur (ikut berubah)</h2>
+  <p class="pg-hint">Geser ambang di 4a dan lihat angka-angka ini berubah. Arahkan kursor ke nama ciri untuk penjelasan singkat.</p>
+  <div id="feat-live"></div>
+  <div class="motion-after">{{ motion_slot('4b-ekstraksi-fitur', 'Animasi ekstraksi fitur', 'Saran isi: kontur → diukur kebulatan, bungkus karet, duri → angka masuk ke satu baris tabel.') }}</div>
+</section>
+<section class="pg-card" id="klasifikasi" data-panel-init="threshold">
+  <h2>4c. Coba: ambang rujukan</h2>
+  <p class="pg-hint">Model memberi <b>peluang ganas</b>. Di atas ambang → dirujuk. Geser ambang dan lihat akibatnya pada <b>100 pasien ganas</b> dan <b>100 pasien jinak</b>.</p>
+  {% if pg_meta.ops %}
+  <label class="ctl">Ambang rujukan <output id="pg-thr-v"></output><input type="range" id="pg-thr" min="1" max="99" value="{{ ((pg_meta.threshold or 0.5) * 100)|round|int }}"></label>
+  <button type="button" class="btn btn-ghost btn-sm" data-panel="threshold" data-reset="pg-thr={{ ((pg_meta.threshold or 0.5) * 100)|round|int }}">Ambang aplikasi ({{ ((pg_meta.threshold or 0.5) * 100)|num(1) }}%)</button>
+  <div class="dots-pair">
+    <div><div class="dots-h"><b>100 pasien ganas</b> · sensitivitas <b id="sens-v"></b></div><div class="dots" id="dots-mal"></div><div class="small muted" id="thr-cap-mal"></div></div>
+    <div><div class="dots-h"><b>100 pasien jinak</b> · spesifisitas <b id="spec-v"></b></div><div class="dots" id="dots-ben"></div><div class="small muted" id="thr-cap-ben"></div></div>
+  </div>
+  <p class="dots-legend small"><i class="hit"></i> ganas tertangkap <i class="miss"></i> ganas terlewat <i class="ok"></i> jinak tidak dirujuk <i class="ref"></i> jinak ikut dirujuk</p>
+  <p id="thr-case" class="small"></p>
+  <div class="pg-note">Ambang rendah: hampir semua kanker tertangkap, tetapi banyak pasien jinak ikut dirujuk. Ambang tinggi: sebaliknya. Aplikasi memilih ambang yang menangkap <b>≥90% kanker</b>, karena melewatkan kanker lebih berbahaya.</div>
+  {% else %}
+  <input type="hidden" id="pg-thr" value="50"><span id="pg-thr-v" hidden></span><span id="sens-v" hidden></span><span id="spec-v" hidden></span>
+  <div class="alert alert-info"><div>Simulasi ambang muncul setelah ML klasik dilatih ulang dengan versi ini (menu Latih Model).</div></div>
+  <p id="thr-case" class="small"></p>
+  {% endif %}
+  <div class="motion-after">{{ motion_slot('4c-klasifikasi', 'Animasi klasifikasi', 'Saran isi: baris angka masuk ke model → keluar peluang ganas → dibandingkan dengan ambang.') }}</div>
+</section>
+{% endblock %}
+{% block intinya %}
+<li><b>Segmentasi</b>: piksel lebih terang dari ambang Otsu = massa, lalu dirapikan → mask & kontur.</li>
+<li><b>Ekstraksi fitur</b>: bentuk, tepi, densitas, dan tekstur massa diubah menjadi angka (kriteria BI-RADS).</li>
+<li><b>Klasifikasi</b>: model ML menggabungkan semua angka → <b>peluang ganas</b> → dibandingkan dengan ambang rujukan.</li>
+{% endblock %}
+{% block motion %}{% endblock %}
+{% block detail %}
+{% set an = ex.details.analysis if ex and ex.details and ex.details.analysis else None %}
+{% set seg = an.segmentation if an else None %}
+{% set ref = cmeta.feature_reference if cmeta and cmeta.feature_reference else {} %}
+
+
+<!-- ============================================================ 4a -->
+<section id="segmentasi-detail" class="part">
+  <h2>4a. Segmentasi: memisahkan massa dari jaringan sekitar</h2>
+  <p><b>Segmentasi</b> berarti menandai piksel mana yang termasuk massa (putih) dan mana yang bukan (hitam). Hasilnya disebut <b>mask</b>.
+    Tanpa segmentasi, komputer tidak tahu di mana tepi massa, padahal tepi itulah yang akan diukur.</p>
+  <ol class="howsteps">
+    <li><b>Haluskan sedikit</b> (Gaussian, σ = 2) dan perkecil ke 256 × 256 supaya noise kecil tidak dianggap massa.</li>
+    <li><b>Cari ambang dengan metode Otsu.</b> Komputer mencoba semua ambang 0–255. Untuk tiap ambang, piksel dibagi dua kelompok: lebih gelap dan lebih terang.
+      Dipilih ambang yang membuat <b>kedua kelompok paling berbeda</b> (rata-ratanya paling jauh, isinya paling seragam). Ambang dihitung dari area tengah potongan (15%–85%), tempat massa berada.</li>
+    <li><b>Ubah menjadi hitam-putih</b>: piksel ≥ ambang menjadi putih (calon massa), sisanya hitam.</li>
+    <li><b>Rapikan dengan morfologi</b> (bentuk lingkaran 5 × 5): <i>opening</i> membuang bintik putih kecil, <i>closing</i> menutup celah kecil di dalam massa.</li>
+    <li><b>Pilih objek di tengah.</b> Karena potongan dipusatkan pada kotak, massa adalah objek putih yang paling menutupi pusat gambar. Objek lain (jaringan padat di pinggir) diabaikan.</li>
+    <li><b>Isi lubang</b> di dalam massa agar menjadi satu bentuk utuh.</li>
+    <li><b>Pemeriksaan keamanan.</b> Bila objek terlalu besar (lebih dari 40% potongan, atau menyentuh ≥ 2 sisi), artinya jaringan padat ikut terambil.
+      Ambang dinaikkan bertahap ke persentil 70, 82, lalu 90. Bila tetap gagal, dipakai lingkaran di tengah dan kualitas ditandai <b>"lemah"</b>.</li>
+  </ol>
+  <div class="worked"><div class="worked-text">
+    <p><b>Contoh Otsu sederhana.</b> Nilai piksel: lemak sekitar <b>60–90</b>, massa sekitar <b>170–210</b>. Ambang 100 memisahkan keduanya dengan baik; ambang 180 akan memotong massa menjadi dua.
+      Otsu akan memilih ambang di "lembah" antara kedua kelompok, sekitar <b>120–130</b>.</p>
+    {% if seg %}<p><b>Pemeriksaan terakhir:</b> metode {{ seg.method }}{% if seg.threshold %}, ambang <b>{{ seg.threshold|round|int }}</b>{% endif %}; massa menempati
+      {{ (seg.area_fraction * 100)|num(1) }}% potongan; kualitas segmentasi <b>{{ seg.quality }}</b>.</p>{% endif %}
+  </div></div>
+  {% if ex and ex.images.step_seg %}
+  <div class="ex-row">
+    <figure class="ex-fig"><img src="{{ ex.images.processed }}" alt=""><figcaption>Masuk: sesudah CLAHE</figcaption></figure><span class="ex-arrow">→</span>
+    <figure class="ex-fig"><img src="{{ ex.images.step_mask }}" alt=""><figcaption>Mask: putih = massa</figcaption></figure><span class="ex-arrow">→</span>
+    <figure class="ex-fig"><img src="{{ ex.images.step_seg }}" alt=""><figcaption>Kontur hijau, bungkus cembung kuning, lekukan merah</figcaption></figure>
+  </div>
+  {% endif %}
+  <div class="tip"><span class="tip-l">Petunjuk membaca hasil segmentasi</span><ul>
+    <li><b>Area hijau</b> = bagian yang dianggap massa. Garis hijau = tepi massa yang akan diukur.</li>
+    <li><b>Garis kuning putus-putus</b> = "bungkus karet" (convex hull) yang ditarik kencang mengelilingi massa. Makin banyak celah antara hijau dan kuning, makin tidak beraturan massanya.</li>
+    <li><b>Titik merah</b> = lekukan dalam di antara tonjolan/duri.</li>
+    <li>Kualitas <b>baik</b>: hasil bisa dibaca. <b>Kurang tegas</b>: jaringan sekitar mungkin ikut terambil. <b>Lemah</b>: segmentasi gagal, sehingga tabel ciri kurang bisa dipercaya
+      (peluang dari model tetap dihitung dari semua fitur).</li></ul></div>
+</section>
+
+<!-- ============================================================ 4b -->
+<section id="ekstraksi-fitur-detail" class="part">
+  <h2>4b. Ekstraksi fitur: mengubah massa menjadi angka</h2>
+  <p>Model machine learning tidak bisa membaca gambar secara langsung. Ia butuh <b>daftar angka</b>. Ekstraksi fitur mengubah satu potongan massa menjadi
+    <b>satu baris tabel berisi {{ cmeta.n_features or 1871 }} angka</b>, seperti satu baris di Excel. Ciri-ciri ini dirancang mengikuti kriteria
+    <b>BI-RADS</b> yang dipakai radiolog: <b>bentuk</b>, <b>tepi</b>, dan <b>densitas</b> massa.</p>
+
+  <h3 class="h3s">11 ciri radiologis dari hasil segmentasi</h3>
+  <div class="table-scroll"><table class="feat-table">
+    <thead><tr><th>Ciri</th><th>Cara menghitung</th><th>Cara membaca</th>{% if ref %}<th class="num">Khas jinak</th><th class="num">Khas ganas</th><th class="num">AUC</th>{% endif %}</tr></thead>
+    <tbody>
+    {% set formulas = {
+      'circularity': '4π × luas ÷ keliling²',
+      'solidity': 'luas massa ÷ luas bungkus cembung',
+      'irregularity': 'simpangan baku jarak tepi–pusat ÷ rata-ratanya',
+      'roughness': 'panjang tepi asli ÷ panjang tepi yang dihaluskan',
+      'spicules': 'jumlah lekukan yang dalamnya > 12% jari-jari massa',
+      'aspect_ratio': 'sumbu panjang ÷ sumbu pendek elips yang paling pas',
+      'edge_sharpness': 'rata-rata kekuatan gradien (Sobel) tepat di garis tepi',
+      'contrast': 'rata-rata kecerahan massa − rata-rata cincin jaringan di luarnya',
+      'density': 'rata-rata kecerahan di dalam massa',
+      'heterogeneity': 'simpangan baku kecerahan di dalam massa',
+      'entropy': 'keacakan histogram kecerahan di dalam massa (bit)'} %}
+    {% for k, label, fmt, how in radio %}{% set r = ref.get(k) %}
+      <tr><td><b>{{ label }}</b></td><td class="small">{{ formulas[k] }}</td><td class="small muted">{{ how }}</td>
+        {% if ref %}<td class="num">{{ fmt.format(r.benign[1])|replace('.', ',') if r }}</td><td class="num">{{ fmt.format(r.malignant[1])|replace('.', ',') if r }}</td><td class="num">{{ ('%.2f'|format(r.auc))|replace('.', ',') if r }}</td>{% endif %}</tr>
+    {% endfor %}
+    </tbody></table></div>
+  {% if ref %}<p class="small muted">Khas jinak/ganas = nilai tengah (median) pada data latih model aktif ({{ cmeta.n_train }} citra). AUC = daya pembeda ciri itu sendirian (0,5 = tidak membedakan, 1 = sempurna).</p>{% endif %}
+
+  <div class="worked"><div class="worked-text">
+    <p><b>Contoh kebulatan (4π × luas ÷ keliling²).</b> Lingkaran berjari-jari 10: luas = 314, keliling = 62,8 → 4π × 314 ÷ 62,8² = <b>1,00</b> (bulat sempurna).
+      Bintang dengan luas yang sama tetapi berduri punya keliling jauh lebih panjang, misalnya 140 → 4π × 314 ÷ 140² = <b>0,20</b>. Jadi semakin berduri, semakin kecil angkanya.</p>
+    <p><b>Contoh solidity.</b> Bayangkan massa dibungkus karet gelang yang ditarik kencang. Massa bulat: karet menempel rapat → solidity ≈ <b>0,98</b>.
+      Massa berduri: banyak ruang kosong di antara duri → solidity ≈ <b>0,6–0,8</b>.</p>
+  </div></div>
+
+  <h3 class="h3s">Fitur tambahan (tekstur dan pola)</h3>
+  <ul class="feat-groups">
+    <li><b>Intensitas & histogram</b> (43 angka): rata-rata, sebaran, persentil, histogram 32 tingkat. Menggambarkan kepadatan jaringan.</li>
+    <li><b>Tekstur GLCM</b> (18 angka): seberapa sering pasangan kecerahan tertentu muncul berdampingan, misalnya kontras, homogenitas, korelasi. Jaringan halus dan kasar memberi nilai berbeda.</li>
+    <li><b>Tekstur LBP</b> (28 angka): pola kecil di sekitar tiap piksel (lebih terang/gelap dari tetangga?), lalu dihitung frekuensinya.</li>
+    <li><b>Bentuk area terang</b> (7 angka): bentuk 3% area paling terang, sebagai pendukung ciri bentuk.</li>
+    <li><b>HOG</b> (1.764 angka): arah tepi di setiap bagian gambar. Massa berduri punya banyak tepi yang memancar ke segala arah.</li>
+  </ul>
+  {% if cmeta and cmeta.group_importance %}
+  <div class="gi" style="max-width:560px">
+    {% for g in cmeta.group_importance.values()|sort(attribute='share', reverse=true) %}
+    <div class="gi-row"><span>{{ g.label }} <span class="muted">({{ g.n }})</span></span><div class="bar"><span style="width:{{ [g.share * 100, 1]|max }}%"></span></div><span class="gi-val">{{ (g.share * 100)|round|int }}%</span></div>
+    {% endfor %}
+    <p class="small muted">Porsi pengaruh tiap kelompok dalam model aktif ({{ cmeta.model_name }}).</p>
+  </div>
+  {% endif %}
+</section>
+
+<!-- ============================================================ 4c -->
+<section id="klasifikasi-detail" class="part">
+  <h2>4c. Klasifikasi: dari angka menjadi peluang ganas</h2>
+  <p>Model <b>machine learning</b> sudah lebih dulu belajar dari ±1.700 massa yang hasil biopsinya diketahui (jinak/ganas). Ia mencari pola kombinasi angka yang
+    membedakan keduanya. Saat ada pasien baru, baris angka pasien dimasukkan dan model menjawab <b>peluang ganas 0–100%</b>.</p>
+  <ol class="howsteps">
+    <li><b>Tiga algoritma diadu</b> saat pelatihan: <b>Logistic Regression</b> (memberi bobot tiap fitur lalu menjumlahkan), <b>Random Forest</b> (ratusan pohon keputusan yang bervoting),
+      dan <b>Gradient Boosting</b> (pohon dibuat berurutan, saling memperbaiki kesalahan). Mereka juga dibandingkan dengan baseline "asal tebak".
+      {% if cmeta and cmeta.model_name %}Yang menang dan dipakai sekarang: <b>{{ cmeta.model_name }}</b>.{% endif %}</li>
+    <li><b>Validasi silang 5-fold berkelompok</b>: data latih dibagi 5. Model dilatih pada 4 bagian dan diuji pada 1 bagian, bergantian 5 kali.
+      Semua citra satu pasien selalu berada di bagian yang sama, supaya model tidak "menyontek".</li>
+    <li><b>Peluang ganas</b> dihitung dari seluruh {{ cmeta.n_features or 1871 }} fitur sekaligus.</li>
+    <li><b>Ambang rujukan</b>: angka batas yang dipilih agar <b>minimal 90% kasus ganas</b> di data latih tertangkap (dan tidak lebih dari 50%).
+      {% if cmeta and cmeta.threshold is not none %}Ambang model aktif: <b>{{ (cmeta.threshold * 100)|num(1) }}%</b>.{% endif %}</li>
+  </ol>
+  <div class="table-scroll"><table class="feat-table rule">
+    <thead><tr><th>Kondisi</th><th>Kategori</th><th>Rekomendasi</th></tr></thead>
+    <tbody>
+      <tr><td>Peluang ganas ≥ ambang</td><td><span class="badge badge-tinggi">Risiko tinggi</span></td><td>Rujuk ke dokter spesialis, pertimbangkan biopsi</td></tr>
+      <tr><td>Peluang ≥ 60% dari ambang, atau model ragu (kelas teratas &lt; 50%)</td><td><span class="badge badge-tinjau">Perlu ditinjau</span></td><td>Tinjau ulang oleh radiolog</td></tr>
+      <tr><td>Di bawah itu</td><td><span class="badge badge-rendah">Risiko rendah</span></td><td>Pemantauan berkala sesuai jadwal dokter</td></tr>
+    </tbody></table></div>
+  <div class="tip"><span class="tip-l">Kenapa ambang tidak 50%?</span>
+    Untuk skrining, <b>melewatkan kanker jauh lebih berbahaya</b> daripada merujuk pasien yang ternyata jinak. Karena itu ambang diturunkan agar hampir semua kasus ganas tertangkap,
+    dengan konsekuensi lebih banyak kasus jinak ikut dirujuk.</div>
+  {% if cmeta and cmeta.metrics %}{% set m = cmeta.metrics %}
+  <div class="worked"><div class="worked-text">
+    <p><b>Kinerja model aktif</b> ({{ cmeta.evaluation or 'validasi' }}): AUC <b>{{ m.auc_malignant|num }}</b>{% if m.auc_ci95 %} (95% CI {{ m.auc_ci95[0]|num }}–{{ m.auc_ci95[1]|num }}){% endif %},
+      sensitivitas <b>{{ m.malignant_at_threshold.sensitivity|pct }}</b>, spesifisitas <b>{{ m.malignant_at_threshold.specificity|pct }}</b>.
+      Artinya dari 100 massa ganas sekitar {{ (m.malignant_at_threshold.sensitivity * 100)|round|int }} tertangkap, dan dari 100 massa jinak sekitar
+      {{ (m.malignant_at_threshold.specificity * 100)|round|int }} benar dinyatakan tidak perlu dirujuk.</p></div></div>
+  {% endif %}
+</section>
+
+<section id="istilah">
+  <h2>Istilah</h2>
+  <dl class="gloss">
+    <dt>Segmentasi</dt><dd>Memisahkan objek (massa) dari latar belakang.</dd>
+    <dt>Mask</dt><dd>Gambar hitam-putih hasil segmentasi: putih = massa, hitam = bukan massa.</dd>
+    <dt>Ambang (threshold) Otsu</dt><dd>Nilai batas kecerahan yang dipilih otomatis agar dua kelompok piksel paling terpisah.</dd>
+    <dt>Morfologi (opening/closing)</dt><dd>Operasi untuk membuang bintik kecil (opening) dan menutup celah kecil (closing) pada gambar hitam-putih.</dd>
+    <dt>Fitur</dt><dd>Satu angka yang menggambarkan satu ciri gambar.</dd>
+    <dt>Convex hull</dt><dd>Bentuk cembung terkecil yang membungkus objek, seperti karet gelang yang ditarik kencang.</dd>
+    <dt>Spikulasi</dt><dd>Duri-duri yang memancar dari tepi massa; tanda klasik keganasan.</dd>
+    <dt>AUC</dt><dd>Ukuran kemampuan membedakan dua kelompok: 0,5 = asal tebak, 1 = sempurna.</dd>
+    <dt>Sensitivitas / spesifisitas</dt><dd>Persentase kasus ganas yang tertangkap / persentase kasus jinak yang benar tidak dirujuk.</dd>
+  </dl>
+</section>
+
+<section id="tanya">
+  <h2>Pertanyaan umum</h2>
+  <details class="faq"><summary>Kalau segmentasinya meleset, apakah hasilnya pasti salah?</summary>
+    <p>Tidak selalu. Peluang ganas dihitung dari {{ cmeta.n_features or 1871 }} fitur; hanya 11 yang berasal dari segmentasi. Namun tabel "mirip jinak/ganas" menjadi kurang bisa dipercaya,
+      sehingga perhatikan label kualitas segmentasi.</p></details>
+  <details class="faq"><summary>Kenapa memakai machine learning klasik, bukan deep learning?</summary>
+    <p>Setiap fitur bisa dijelaskan dengan rumus dan dikaitkan dengan kriteria BI-RADS, sehingga keputusan model dapat ditelusuri. Kebutuhan komputernya juga ringan (cukup CPU).</p></details>
+  <details class="faq"><summary>Apakah model bisa salah?</summary>
+    <p>Bisa. Model dengan AUC sekitar 0,7–0,8 tetap keliru pada sebagian kasus. Karena itu hasilnya berupa rekomendasi, dan diagnosis pasti tetap melalui biopsi.</p></details>
+</section>
+{% endblock %}

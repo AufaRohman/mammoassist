@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Tentang Model{% endblock %}
+{% macro metric(label, value, desc) -%}
+<div class="card stat"><div class="l">{{ label }}</div><div class="v">{{ value }}</div><div class="d">{{ desc }}</div></div>
+{%- endmacro %}
+{% block content %}
+{% set st = engine_status %}
+<div class="page-head">
+  <div>
+    <h1>Tentang Model</h1>
+    <p>Kinerja, cara kerja, dan keterbatasan model yang dipakai aplikasi.</p>
+  </div>
+  <a class="btn btn-ghost" href="{{ url_for('train_page') }}">Latih ulang model</a>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+  <div class="card-head"><div><h2>Metode analisis</h2><p>Aplikasi memakai <b>machine learning klasik</b> (scikit-learn): ciri bentuk, tepi, dan tekstur dihitung dari citra, lalu dinilai oleh algoritma terbaik dari Logistic Regression, Random Forest, dan Gradient Boosting.</p></div></div>
+</div>
+
+{% if not st.trained %}
+<div class="card"><div class="empty">
+  <h2 style="color:var(--ink)">Belum ada model yang terlatih</h2>
+  <p style="margin-top:6px">Latih model dari folder data untuk melihat kinerjanya di sini.</p>
+  <a class="btn btn-primary" style="margin-top:14px" href="{{ url_for('train_page') }}">Buka Latih Model</a>
+</div></div>
+{% endif %}
+
+{% for key in ['classic'] if key in st.trained %}
+{% set meta = st.trained[key] %}{% set m = meta.metrics %}{% set t = m.malignant_at_threshold %}
+{% set mcls = meta.classes or m.classes or CLASSES %}
+<div class="card" style="margin-bottom:16px">
+  <div class="card-head">
+    <div><h2>ML klasik: {{ meta.model_name }}</h2>
+      <p>Dilatih {{ meta.trained_at|replace('T', ' ') }} pada {{ meta.n_images }} citra · {{ meta.validation }}
+        · {{ meta.dataset_source or 'Folder data sendiri' }} · {{ 'potongan area tumor' if meta.input_type == 'roi' else 'mamografi utuh' }}</p></div>
+    {% if st.active == key %}<span class="badge badge-rendah">Sedang dipakai</span>{% endif %}
+  </div>
+  <div class="card-pad stack">
+    {% set mt = meta.metrics_test %}{% set mv = meta.metrics_val %}
+    <div class="eval-banner {{ 'ok' if mt else '' }}">
+      <strong>{{ 'Dinilai pada data uji resmi' if mt else 'Dinilai dengan validasi berkelompok' }}</strong>
+      {% if mt %}— {{ meta.n_test }} citra yang tidak pernah dipakai untuk melatih, memilih model, atau menentukan ambang.
+      {% else %}— data uji terpisah tidak tersedia; angka di bawah dari validasi.{% endif %}
+      {% if m.auc_ci95 %}<br>AUC ganas <strong>{{ m.auc_malignant|num }}</strong> dengan rentang kepercayaan 95%
+        <strong>{{ m.auc_ci95[0]|num }}–{{ m.auc_ci95[1]|num }}</strong> (bootstrap per pasien).{% endif %}
+      {% if mt and mv %}<br><span class="small">Pembanding — validasi: AUC {{ mv.auc_malignant|num }}{% if mv.auc_ci95 %} ({{ mv.auc_ci95[0]|num }}–{{ mv.auc_ci95[1]|num }}){% endif %}.
+        {% if mv.auc_malignant is not none and mt.auc_malignant is not none and (mv.auc_malignant - mt.auc_malignant)|abs <= 0.05 %}Selisih validasi dan uji kecil: model tidak overfitting pada data latih.
+        {% else %}Selisih validasi dan uji cukup besar: angka uji resmi yang lebih jujur untuk dilaporkan.{% endif %}</span>{% endif %}
+    </div>
+    <div class="grid-cards">
+      {{ metric('AUC kelas ganas', m.auc_malignant|num, 'Kemampuan membedakan ganas vs bukan (0,5 = acak, 1 = sempurna)') }}
+      {{ metric('Sensitivitas', t.sensitivity|pct, 'Kasus ganas yang tertangkap pada ambang ' ~ (t.threshold|pct)) }}
+      {{ metric('Spesifisitas', t.specificity|pct, 'Kasus bukan ganas yang benar dinilai bukan ganas') }}
+      {{ metric('NPV', t.npv|pct, 'Keyakinan bahwa hasil "bukan ganas" memang bukan kanker') }}
+      {{ metric('Akurasi ' ~ (mcls|length) ~ ' kelas', m.accuracy|pct, mcls|map('extract', CLASS_LABELS)|join(', ')) }}
+      {{ metric('F1 makro', m.macro_f1|num, 'Rata-rata F1 semua kelas') }}
+    </div>
+
+    <div class="grid-2" style="grid-template-columns: minmax(0,1fr) minmax(0,1fr)">
+      <div>
+        <h3 style="margin-bottom:8px">Kinerja per kelas</h3>
+        <table class="table">
+          <thead><tr><th>Kelas</th><th class="num">Presisi</th><th class="num">Recall</th><th class="num">F1</th><th class="num">Jumlah</th></tr></thead>
+          <tbody>{% for c in mcls %}{% set pc = m.per_class[c] %}
+            <tr><td>{{ CLASS_LABELS[c] }}</td><td class="num">{{ pc.precision|num(2) }}</td><td class="num">{{ pc.recall|num(2) }}</td>
+              <td class="num">{{ pc.f1|num(2) }}</td><td class="num">{{ pc.support }}</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+      <div>
+        <h3 style="margin-bottom:8px">Confusion matrix <span class="hint">(baris: label asli, kolom: prediksi)</span></h3>
+        {% set cm = m.confusion_matrix %}{% set mx = cm|map('max')|max %}{% set k = mcls|length %}
+        <div class="cm" style="grid-template-columns: 110px repeat({{ k }}, 1fr)">
+          <div></div>{% for c in mcls %}<div class="cm-h">{{ CLASS_LABELS[c].split(' ')[0] }}</div>{% endfor %}
+          {% for i in range(k) %}
+            <div class="cm-h" style="text-align:right;align-self:center">{{ CLASS_LABELS[mcls[i]].split(' ')[0] }}</div>
+            {% for j in range(k) %}{% set v = cm[i][j] %}{% set a = (v / mx) if mx else 0 %}
+              <div class="cm-cell" style="background: rgba({{ '14,116,144' if i == j else '185,28,28' }}, {{ (0.08 + 0.6 * a)|round(3) }}); color: {{ '#fff' if a > 0.55 else 'var(--ink)' }}">{{ v }}</div>
+            {% endfor %}
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+
+    {% if meta.comparison %}
+    <div>
+      <h3 style="margin-bottom:8px">Perbandingan kandidat model <span class="hint">(validasi silang pada data latih; baseline = menebak kelas terbanyak)</span></h3>
+      <table class="table">
+        <thead><tr><th>Model</th><th class="num">Akurasi</th><th class="num">F1 makro</th><th class="num">AUC ganas</th></tr></thead>
+        <tbody>{% for name, c in meta.comparison.items() %}
+          <tr><td>{{ name }}{% if name == meta.model_name %} <span class="badge badge-rendah">terpilih</span>{% endif %}</td>
+            <td class="num">{{ c.accuracy|pct }}</td><td class="num">{{ c.macro_f1|num }}</td><td class="num">{{ c.auc_malignant|num }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endfor %}
+
+<div class="grid-2" style="grid-template-columns: minmax(0,1fr) minmax(0,1fr)">
+  <div class="card">
+    <div class="card-head"><h2>Dataset pelatihan</h2></div>
+    <div class="card-pad stack">
+      {% if summary %}
+        {% set total = summary.total %}
+        <div class="class-bars">{% for c in (summary.classes or CLASSES) %}{% set n = summary.counts.get(c, 0) %}
+          <div class="class-bar"><span>{{ CLASS_LABELS[c] }}</span><div class="bar {{ 'mal' if c == 'malignant' }}"><span style="width:{{ (100 * n / total)|round(1) if total else 0 }}%"></span></div><span class="num">{{ n }}</span></div>{% endfor %}
+        </div>
+        <p class="small muted">Sumber: {{ summary.source or 'Folder data sendiri' }} ({{ 'potongan area tumor' if summary.input_type == 'roi' else 'mamografi utuh' }}).
+          Total {{ total }} citra{% if summary.patients %} dari {{ summary.patients }} pasien{% endif %} · file mask dilewati {{ summary.masks_skipped }} · gambar kembar terdeteksi {{ summary.duplicates }} · file rusak {{ summary.unreadable }}.
+          {% if summary.patients %}Semua citra dari pasien yang sama (mis. tampilan CC dan MLO) selalu berada di kelompok validasi yang sama.{% else %}Gambar kembar dijaga agar selalu berada di kelompok yang sama saat validasi.{% endif %}
+          Ini mencegah akurasi tampak tinggi secara semu.</p>
+      {% else %}<p class="muted">Belum ada ringkasan. Latih model terlebih dahulu.</p>{% endif %}
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Cara kerja dan keterbatasan</h2></div>
+    <div class="card-pad small stack">
+      <p><strong>Alur:</strong> {% if model_info.input_type == 'roi' %}pengguna menandai area tumor pada mamografi; area itu dipotong, diperjelas kontrasnya (CLAHE), lalu dinilai model{% else %}citra dipotong ke area payudara, diseragamkan arahnya, dan diperjelas kontrasnya (CLAHE), lalu dinilai model{% endif %}.
+        Ambang rujukan dipilih agar minimal 90% kasus ganas pada data validasi tertangkap.</p>
+      <ul style="margin:0;padding-left:18px;display:grid;gap:4px">
+        <li>Bukan alat diagnosis. Kepastian keganasan hanya dari pemeriksaan histopatologi.</li>
+        <li>Kinerja diukur pada data publik luar negeri; belum divalidasi pada pasien Indonesia.</li>
+        <li>Fitur pemantauan membandingkan keluaran model antarwaktu, belum divalidasi dengan data pemeriksaan berulang.</li>
+        <li>Peta perhatian (uji oklusi) menunjukkan bagian citra yang memengaruhi model, bukan batas tumor.</li>
+        <li>Kualitas citra, jenis alat, dan kepadatan payudara dapat memengaruhi hasil.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}
+

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ APP_NAME }}{% endblock %} · {{ APP_NAME }}</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230e7490'/%3E%3Ctext x='16' y='22' font-size='17' text-anchor='middle' fill='white' font-family='Arial' font-weight='700'%3EM%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">M</div>
+      <div><div class="brand-name">{{ APP_NAME }}</div><div class="brand-sub">Analisis mamografi berbantuan AI</div></div>
+    </div>
+    <nav class="nav">
+      <a href="{{ url_for('index') }}" class="{{ 'active' if page == 'analyze' }}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M4 16v2a2 2 0 0 0 2 2h2M16 4h2a2 2 0 0 1 2 2v2M16 20h2a2 2 0 0 0 2-2v-2"/><circle cx="12" cy="12" r="3"/></svg>
+        Analisis</a>
+      <a href="{{ url_for('history') }}" class="{{ 'active' if page == 'history' }}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 3"/></svg>
+        Riwayat Pasien</a>
+      <a href="{{ url_for('howto_page') }}" class="{{ 'active' if page == 'howto' }}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="6" height="5" rx="1"/><rect x="15" y="4" width="6" height="5" rx="1"/><rect x="9" y="15" width="6" height="5" rx="1"/><path d="M9 6.5h6M18 9v3H12v3M6 9v3h6"/></svg>
+        Cara Kerja</a>
+      <div class="subnav {{ 'open' if page == 'howto' }}" aria-label="Tahapan alur pemrosesan">
+        {% for s_ in STAGES %}
+        <a href="{{ url_for('stage_page', slug=s_.slug) }}" class="{{ 'active' if stage_slug is defined and stage_slug == s_.slug }}"><span class="sn">{{ s_.n }}</span>{{ s_.title }}</a>
+        {% if s_.parts %}{% for slug2, n2, t2 in s_.parts %}
+        <a href="{{ url_for('stage_page', slug=s_.slug) }}#{{ slug2 }}" class="sub2"><span class="sn">{{ n2 }}</span>{{ t2 }}</a>
+        {% endfor %}{% endif %}
+        {% endfor %}
+      </div>
+      <a href="{{ url_for('model_page') }}" class="{{ 'active' if page == 'model' }}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16M7 16V9M12 16V5M17 16v-4"/></svg>
+        Tentang Model</a>
+      <a href="{{ url_for('train_page') }}" class="{{ 'active' if page == 'train' }}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>
+        Latih Model</a>
+    </nav>
+    <div class="sidebar-foot">
+      Model aktif:<br>
+      {% set act = engine_status.active %}
+      <span class="engine-pill"><span class="dot {{ 'on' if act else 'warn' }}"></span>
+        {% if act == 'classic' %}ML klasik{% else %}Belum ada model{% endif %}</span>
+      {% if training_running %}<div style="margin-top:8px">Pelatihan sedang berjalan…</div>{% endif %}
+      <div style="margin-top:10px">v{{ APP_VERSION }}</div>
+    </div>
+  </aside>
+  <main class="main">
+    {% block content %}{% endblock %}
+    <p class="disclaimer">{{ APP_NAME }} adalah alat bantu penelitian dan pendukung keputusan, <strong>bukan alat diagnosis</strong>.
+      Hasil analisis tidak menggantikan penilaian dokter maupun pemeriksaan histopatologi. Gunakan kode anonim, jangan memasukkan nama atau identitas asli pasien.</p>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

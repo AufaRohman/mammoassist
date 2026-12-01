@@ -1,0 +1,117 @@
+{% extends "stage_base.html" %}
+{% block lead %}Tahap memasukkan foto mamografi ke aplikasi dan menunjukkan di mana letak benjolan (massa) yang ingin dinilai.{% endblock %}
+{% block io_in %}File mamografi dari alat/rumah sakit (DICOM, JPG, PNG) + lokasi massa dari USG atau radiolog{% endblock %}
+{% block io_out %}Tabel angka kecerahan tiap titik (piksel) + koordinat kotak massa{% endblock %}
+{% block interactive %}
+<section class="pg-card" id="coba" data-panel-init="pixel">
+  <h2>Coba: lihat gambar seperti komputer melihatnya</h2>
+  <p class="pg-hint">Gerakkan kursor (atau sentuh) di atas gambar. Setiap titik hanyalah <b>satu angka 0–255</b>.</p>
+  <div class="pg-grid">
+    <div class="pix-wrap"><canvas id="pix-canvas"></canvas><span class="pix-cross" id="pix-cross"></span></div>
+    <div class="pg-side">
+      <div class="pix-grid" id="pix-grid"></div>
+      <p class="small" id="pix-info"></p>
+      <p class="small muted">Kotak 7×7 di atas = titik yang ditunjuk (bergaris) dan tetangganya. Di tepi massa, angka berubah cepat dari kecil (gelap) ke besar (terang).</p>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block intinya %}
+<li>Mamografi diunggah, lalu lokasi massa ditandai dengan <b>kotak</b> (misalnya dari hasil USG).</li>
+<li>Bagi komputer, gambar = <b>tabel angka</b> 0 (hitam) sampai 255 (putih).</li>
+<li>Aplikasi memberi peringatan bila gambar berwarna, terlalu kecil, atau kontrasnya terlalu rendah.</li>
+{% endblock %}
+{% block motion %}
+<section id="motion" class="motion-sec">
+  <h2>Lihat prosesnya</h2>
+  {{ motion_slot('1-akuisisi', 'Animasi tahap akuisisi citra', 'Saran isi: alur dari mamografi diambil → file diunggah → kotak ditarik di sekitar massa.') }}
+</section>
+{% endblock %}
+{% block detail %}
+
+
+<section id="ringkas">
+  <h2>Penjelasan singkat</h2>
+  <p><b>Akuisisi</b> artinya "memperoleh". Di tahap ini aplikasi <b>menerima gambar mamografi</b>, yaitu foto sinar-X payudara.
+    Mamografi biasanya diambil dari dua arah: <b>CC</b> (dari atas ke bawah) dan <b>MLO</b> (miring dari samping).
+    Satu file yang diunggah = satu arah foto.</p>
+  <div class="analogy"><span class="analogy-l">Analogi</span>
+    Seperti saat memfoto KTP untuk aplikasi pendaftaran: fotonya harus masuk dulu ke sistem sebelum bisa dibaca.
+    Bedanya, di sini kita juga menunjuk bagian mana yang ingin diperiksa, seperti melingkari satu baris di dokumen.</div>
+</section>
+
+<section id="cara-kerja">
+  <h2>Cara kerjanya, langkah demi langkah</h2>
+  <ol class="howsteps">
+    <li><b>File dibaca.</b> Aplikasi menerima DICOM (<code>.dcm</code>, format standar alat medis), JPG, PNG, BMP, TIFF, atau PGM, maksimal 40 MB.</li>
+    <li><b>Diubah menjadi skala abu-abu 8-bit.</b> Mamografi hanya punya terang-gelap, tanpa warna. Setiap titik diberi angka
+      <b>0 (hitam)</b> sampai <b>255 (putih)</b>. File DICOM yang punya rentang lebih lebar (12–16 bit) diperkecil ke 0–255;
+      0,5% titik tergelap dan terang dibuang dulu supaya titik ekstrem tidak membuat gambar pucat.</li>
+    <li><b>Pemeriksaan kualitas otomatis.</b> Aplikasi memberi peringatan bila gambar berwarna (kemungkinan bukan mamografi),
+      area yang ditandai lebih kecil dari 48 piksel, atau kontras sangat rendah (terlalu gelap/terang).</li>
+    <li><b>Lokasi massa ditandai.</b> Pengguna menarik kotak di sekitar massa. Aplikasi menyimpan posisi kotak dalam
+      piksel gambar asli: titik kiri-atas (x, y), lebar, dan tinggi.</li>
+  </ol>
+</section>
+
+<section id="angka">
+  <h2>Bagi komputer, gambar adalah angka</h2>
+  <p>Komputer tidak melihat "payudara" atau "benjolan". Yang ia terima adalah <b>tabel angka raksasa</b>. Gambar mamografi 3.000 × 5.000 titik berarti
+    <b>15 juta angka</b>. Contoh di bawah adalah potongan kecil 10 × 6 titik
+    {% if ex and ex.matrix %}dari <b>pemeriksaan terakhir di aplikasi ini</b>, melintasi tepi massa: jaringan sekitar di kiri, massa di kanan{% else %}(contoh){% endif %}:</p>
+  {% set mat = ex.matrix if ex and ex.matrix else [[52,58,61,70,96,150,201,214,220,218],[50,55,63,75,110,168,207,216,221,219],[49,57,62,80,128,183,210,218,222,220],[51,56,60,78,121,176,209,217,221,219],[48,54,59,72,104,160,204,215,219,218],[47,53,58,69,95,148,199,212,217,216]] %}
+  <div class="pixgrid" style="grid-template-columns: repeat({{ mat[0]|length }}, 1fr)">
+    {% for row in mat %}{% for v in row %}<span style="background:rgb({{v}},{{v}},{{v}});color:{{ '#000' if v > 128 else '#fff' }}">{{ v }}</span>{% endfor %}{% endfor %}
+  </div>
+  {% set flat = mat|sum(start=[]) %}
+  <p class="small muted">Angka kecil = gelap (lemak), angka besar = terang (jaringan padat atau massa). Di contoh ini nilainya berkisar
+    <b>{{ flat|min }}–{{ flat|max }}</b>; tempat angka berubah paling cepat adalah <b>tepi massa</b>.
+    Semua tahap berikutnya hanya menghitung angka-angka ini.</p>
+</section>
+
+<section id="kenapa-kotak">
+  <h2>Kenapa lokasi massa perlu ditandai?</h2>
+  <p>Massa biasanya hanya menempati sebagian kecil dari mamografi (sering kurang dari 2% luas gambar). Model di aplikasi ini dilatih untuk
+    <b>menilai massa yang sudah ditemukan</b>, misalnya lewat USG, bukan untuk mencari massa di seluruh payudara. Kotak memberi tahu aplikasi bagian mana yang harus dinilai,
+    sama seperti radiolog yang memusatkan perhatian pada satu temuan.</p>
+  <div class="tip"><span class="tip-l">Petunjuk menarik kotak</span>
+    <ul>
+      <li>Tarik kotak <b>mengelilingi seluruh massa</b>, sisakan sedikit jaringan di sekelilingnya. Tidak perlu presisi; aplikasi akan memperluasnya sendiri di tahap berikutnya.</li>
+      <li>Jangan memotong bagian massa, terutama ujung-ujung "duri"-nya, karena tepi adalah petunjuk paling penting.</li>
+      <li>Kotak lebih kecil dari 16 piksel ditolak. Tarik ulang untuk mengganti, atau klik <b>Hapus kotak</b>.</li>
+      <li>Jika gambar yang diunggah sudah berupa potongan massa, centang <b>"Gambar ini sudah berupa potongan area tumor"</b>.</li>
+      <li>Gunakan <b>kode pasien anonim</b> (mis. P-0001), jangan nama asli.</li>
+    </ul></div>
+</section>
+
+{% if ex %}
+<section id="contoh">
+  <h2>Contoh dari aplikasi</h2>
+  <div class="ex-row">
+    {% if ex.images.original %}<figure class="ex-fig"><img src="{{ ex.images.original }}" alt="Mamografi asli"><figcaption>Mamografi asli dengan kotak lokasi massa (kuning). Pemeriksaan #{{ ex.exam.id }}.</figcaption></figure>{% endif %}
+  </div>
+</section>
+{% endif %}
+
+<section id="istilah">
+  <h2>Istilah</h2>
+  <dl class="gloss">
+    <dt>Piksel</dt><dd>Titik terkecil penyusun gambar digital; satu kotak kecil dengan satu angka kecerahan.</dd>
+    <dt>Grayscale / skala abu-abu</dt><dd>Gambar tanpa warna; tiap piksel hanya punya tingkat terang 0–255.</dd>
+    <dt>8-bit</dt><dd>Tiap piksel disimpan dengan 8 bit, sehingga ada 2⁸ = 256 tingkat keabuan.</dd>
+    <dt>DICOM</dt><dd>Format standar gambar medis; menyimpan gambar beserta data pemeriksaan.</dd>
+    <dt>CC / MLO</dt><dd>Dua posisi standar mamografi: dari atas (craniocaudal) dan miring samping (mediolateral oblique).</dd>
+    <dt>ROI</dt><dd><i>Region of interest</i>, bagian gambar yang ingin dianalisis; di sini area massa.</dd>
+  </dl>
+</section>
+
+<section id="tanya">
+  <h2>Pertanyaan umum</h2>
+  <details class="faq"><summary>Apakah foto mamografi dari layar HP bisa dipakai?</summary>
+    <p>Bisa dibaca, tetapi hasilnya kurang bisa dipercaya: pantulan layar, warna, dan kompresi mengubah angka piksel. Gunakan file asli (DICOM) atau ekspor JPG/PNG langsung dari sistem.</p></details>
+  <details class="faq"><summary>Bagaimana kalau lokasi massa tidak diketahui?</summary>
+    <p>Tanyakan lokasi dari laporan USG atau radiolog (mis. "payudara kanan, arah jam 10"). Aplikasi ini tidak dirancang untuk mencari massa sendiri.</p></details>
+  <details class="faq"><summary>Apakah gambar pasien disimpan?</summary>
+    <p>Ya, gambar hasil olahan disimpan di folder <code>storage/</code> pada komputer ini saja untuk riwayat pasien. Tidak ada yang dikirim ke internet.</p></details>
+</section>
+{% endblock %}

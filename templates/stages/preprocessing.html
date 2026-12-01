@@ -1,0 +1,122 @@
+{% extends "stage_base.html" %}
+{% block lead %}Tahap "membersihkan dan merapikan" gambar: mengambil area massa, membuang bintik gangguan (noise), dan menyamakan ukurannya, supaya setiap gambar diperlakukan dengan cara yang sama.{% endblock %}
+{% block io_in %}Mamografi utuh (angka 0–255) + kotak lokasi massa{% endblock %}
+{% block io_out %}Potongan massa 512 × 512 piksel yang bersih dan seragam{% endblock %}
+{% block interactive %}
+<section class="pg-card" id="coba" data-panel-init="denoise">
+  <h2>Coba: bersihkan noise</h2>
+  <p class="pg-hint">Tambahkan bintik noise, lalu bandingkan <b>median filter</b> dengan filter <b>rata-rata</b>. Geser garis di gambar untuk melihat sebelum/sesudah.</p>
+  <div class="pg-grid">
+    <div class="ba" id="ba-denoise"><img class="ba-after" alt="Sesudah filter"><img class="ba-before" alt="Dengan noise"><span class="ba-lbl l">Dengan noise</span><span class="ba-lbl r">Sesudah filter</span><input type="range" min="0" max="100" value="50" aria-label="Geser untuk membandingkan Dengan noise dan Sesudah filter"></div>
+    <div class="pg-side">
+      <label class="ctl">Banyaknya noise <output id="pg-noise-v"></output><input type="range" id="pg-noise" min="0" max="0.12" step="0.01" value="0.04"></label>
+      <div class="ctl">Jenis filter
+        <div class="seg-btn">
+          <label><input type="radio" name="pg-filter" value="median" checked><span>Median</span></label>
+          <label><input type="radio" name="pg-filter" value="mean"><span>Rata-rata</span></label>
+        </div></div>
+      <label class="ctl">Ukuran jendela <output id="pg-k-v"></output><input type="range" id="pg-k" min="1" max="7" step="2" value="3"></label>
+      <button type="button" class="btn btn-ghost btn-sm" data-panel="denoise" data-reset="pg-noise=0,pg-k=3">Setelan aplikasi (tanpa noise, 3×3)</button>
+      <div class="pg-note"><b>Perhatikan:</b> median menghapus bintik tetapi tepi massa tetap tajam; rata-rata membuat bintik "melebar" dan tepi kabur. Itulah alasan aplikasi memakai median 3×3.</div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block intinya %}
+<li>Area massa <b>dipotong</b> persegi 2× ukuran kotak, supaya tepi dan jaringan sekitar ikut terlihat.</li>
+<li>Bintik noise dibuang dengan <b>median filter 3×3</b>, tanpa mengaburkan tepi.</li>
+<li>Semua gambar <b>diseragamkan 512×512 piksel</b>, sama seperti data latih.</li>
+{% endblock %}
+{% block motion %}
+<section id="motion" class="motion-sec">
+  <h2>Lihat prosesnya</h2>
+  {{ motion_slot('2-preprocessing', 'Animasi tahap preprocessing', 'Saran isi: kotak diperluas 2× → dipotong → median filter menghapus bintik → diubah ke 512×512.') }}
+</section>
+{% endblock %}
+{% block detail %}
+
+
+<section id="ringkas">
+  <h2>Penjelasan singkat</h2>
+  <p>Gambar dari alat atau rumah sakit yang berbeda punya ukuran, posisi, dan noise yang berbeda. Kalau tidak diseragamkan, komputer bisa
+    terkecoh oleh perbedaan alat, bukan oleh perbedaan massanya. Preprocessing membuat <b>semua gambar "berangkat dari garis start yang sama"</b>.</p>
+  <div class="analogy"><span class="analogy-l">Analogi</span>
+    Seperti menyiapkan bahan sebelum memasak: sayur dipotong seukuran, kotorannya dibuang, baru dimasak. Bahannya tidak diubah rasanya, hanya dirapikan.</div>
+</section>
+
+<section id="cara-kerja">
+  <h2>Cara kerjanya, langkah demi langkah</h2>
+  <ol class="howsteps">
+    <li><b>Kotak diperluas 2× dan dijadikan persegi.</b> Sisi potongan = 2 × sisi terpanjang kotak yang ditarik, dengan massa tepat di tengah.
+      Jadi massa menempati sekitar setengah lebar potongan; setengah sisanya adalah <b>jaringan di sekitar massa</b>. Ini penting karena duri massa ganas
+      menjalar ke jaringan sekitar. Bila potongan keluar dari tepi gambar, bagian kosong diisi hitam.</li>
+    <li><b>Dipotong (cropping).</b> Hanya area persegi itu yang diambil; bagian mamografi lain tidak dipakai. Potongan yang lebih besar dari 1.024 piksel diperkecil.</li>
+    <li><b>Median filter 3 × 3 (mengurangi noise).</b> Setiap piksel diganti dengan nilai <b>tengah</b> dari dirinya dan 8 tetangganya. Bintik terang/gelap yang
+      "nyasar" hilang, tetapi tepi massa tetap tajam. (Filter rata-rata/blur justru akan mengaburkan tepi.)</li>
+    <li><b>Diseragamkan menjadi 512 × 512 piksel.</b> Massa kecil diperbesar dan massa besar diperkecil, sehingga semua potongan punya ukuran yang sama seperti data latih.</li>
+  </ol>
+  <div class="tip"><span class="tip-l">Penting</span> Langkah ini <b>sama persis</b> dengan yang dilakukan pada ±1.700 gambar saat model dilatih. Kalau gambar pasien
+    diolah berbeda, model akan menilai sesuatu yang "asing" baginya dan hasilnya tidak bisa dipercaya.</div>
+</section>
+
+<section id="median">
+  <h2>Contoh hitungan median filter</h2>
+  <p>Misalkan ada satu titik noise bernilai <b>250</b> (sangat terang) di tengah jaringan bernilai sekitar 14:</p>
+  <div class="worked">
+    <div class="mini-grid">
+      <span>12</span><span>15</span><span>14</span><span>13</span><span class="hl">250</span><span>16</span><span>15</span><span>14</span><span>13</span>
+    </div>
+    <div class="worked-text">
+      <p>1. Ambil 9 nilai di jendela 3 × 3.</p>
+      <p>2. Urutkan: 12, 13, 13, 14, <b>14</b>, 15, 15, 16, 250.</p>
+      <p>3. Ambil nilai ke-5 (tengah) = <b>14</b>.</p>
+      <p>4. Titik 250 diganti 14, sehingga noise hilang.</p>
+    </div>
+    <div class="mini-grid">
+      <span>12</span><span>15</span><span>14</span><span>13</span><span class="ok">14</span><span>16</span><span>15</span><span>14</span><span>13</span>
+    </div>
+  </div>
+  <p class="small muted">Jika memakai rata-rata, hasilnya (12+15+…+250)/9 ≈ 40: noise hanya "menyebar", tidak hilang. Itu sebabnya dipilih median.</p>
+</section>
+
+{% if ex and ex.images.step_crop %}
+<section id="contoh">
+  <h2>Contoh dari aplikasi</h2>
+  <div class="ex-row">
+    <figure class="ex-fig"><img src="{{ ex.images.original }}" alt=""><figcaption>Masuk: mamografi + kotak</figcaption></figure>
+    <span class="ex-arrow">→</span>
+    <figure class="ex-fig"><img src="{{ ex.images.step_crop }}" alt=""><figcaption>Dipotong 2× kotak, 512 × 512</figcaption></figure>
+    <span class="ex-arrow">→</span>
+    <figure class="ex-fig"><img src="{{ ex.images.step_denoise }}" alt=""><figcaption>Sesudah median filter</figcaption></figure>
+  </div>
+  <p class="small muted">Perbedaan sebelum-sesudah median filter memang halus bila dilihat mata. Yang hilang adalah bintik-bintik kecil yang bisa mengganggu perhitungan tekstur.</p>
+</section>
+{% endif %}
+
+<section id="petunjuk">
+  <h2>Cara membaca di hasil analisis</h2>
+  <div class="tip"><span class="tip-l">Petunjuk</span><ul>
+    <li>Di kartu <b>Alur pemrosesan citra → 2. Preprocessing</b>, pastikan massa berada <b>di tengah</b> potongan dan tidak terpotong.</li>
+    <li>Bila massa terpotong atau tidak di tengah, tarik ulang kotak di tahap akuisisi lalu analisis lagi.</li>
+    <li>Pinggiran hitam pada potongan itu normal; artinya massa dekat dengan tepi gambar.</li></ul></div>
+</section>
+
+<section id="istilah">
+  <h2>Istilah</h2>
+  <dl class="gloss">
+    <dt>Noise</dt><dd>Bintik atau gangguan acak pada gambar yang bukan bagian dari jaringan sebenarnya.</dd>
+    <dt>Cropping</dt><dd>Memotong gambar untuk mengambil bagian yang penting saja.</dd>
+    <dt>Median filter</dt><dd>Filter yang mengganti tiap piksel dengan nilai tengah tetangganya; ampuh melawan noise bintik.</dd>
+    <dt>Resize / normalisasi ukuran</dt><dd>Mengubah ukuran gambar agar semua gambar berukuran sama.</dd>
+    <dt>Padding</dt><dd>Mengisi bagian kosong dengan warna hitam agar gambar berbentuk persegi.</dd>
+  </dl>
+</section>
+
+<section id="tanya">
+  <h2>Pertanyaan umum</h2>
+  <details class="faq"><summary>Kenapa dipotong 2×, tidak pas di massanya saja?</summary>
+    <p>Tanda keganasan yang paling penting ada di <b>tepi</b> massa dan jaringan yang ditariknya. Potongan yang pas di massa sering memotong tepi tersebut.</p></details>
+  <details class="faq"><summary>Apakah memperbesar massa kecil tidak merusak gambar?</summary>
+    <p>Sedikit menghaluskan, tetapi semua data latih juga diperlakukan sama, sehingga model sudah terbiasa. Ukuran asli massa tidak dipakai sebagai ciri karena skala piksel tiap alat berbeda.</p></details>
+</section>
+{% endblock %}

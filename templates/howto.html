@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Cara Kerja{% endblock %}
+{% block content %}
+{% set st = engine_status %}
+{% set cm = st.trained.classic if 'classic' in st.trained else None %}
+{% set ref = cm.feature_reference if cm and cm.feature_reference else {} %}
+<div class="page-head">
+  <div>
+    <h1>Cara Kerja Aplikasi</h1>
+    <p>Alur pengolahan citra medis dari input sampai hasil: akuisisi → preprocessing → processing → analisis → visualisasi.
+      Klik nama tahap (atau submenu di samping) untuk penjelasan lengkap tiap tahap.</p>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+  <div class="card-head"><div><h2>Alur analisis satu pasien</h2><p>Yang terjadi setiap kali tombol "Analisis citra" ditekan.</p></div></div>
+  <div class="card-pad">
+    <div class="pipe">
+      <div class="pipe-step"><span class="flow-n">1</span><h3><a href="{{ url_for('stage_page', slug='akuisisi') }}">Akuisisi citra</a></h3>
+        <p>Mamografi diunggah (JPG/PNG/DICOM). Lokasi massa ditandai dengan kotak, misalnya sesuai temuan USG.</p>
+        <div class="pipe-out">Output: matriks piksel 0–255</div></div>
+      <div class="pipe-arrow">›</div>
+      <div class="pipe-step"><span class="flow-n">2</span><h3><a href="{{ url_for('stage_page', slug='preprocessing') }}">Preprocessing</a></h3>
+        <ul><li>Potong area massa (persegi 2× kotak)</li><li>Skala abu-abu</li><li>Median filter 3×3 (kurangi noise)</li><li>Seragamkan ukuran 512×512</li></ul>
+        <div class="pipe-out">Output: citra bersih & seragam</div></div>
+      <div class="pipe-arrow">›</div>
+      <div class="pipe-step"><span class="flow-n">3</span><h3><a href="{{ url_for('stage_page', slug='processing') }}">Processing</a></h3>
+        <ul><li>CLAHE: perjelas kontras per petak 8×8</li><li>Deteksi tepi (Canny) untuk menyorot batas</li></ul>
+        <div class="pipe-out">Output: batas massa lebih tegas</div></div>
+      <div class="pipe-arrow">›</div>
+      <div class="pipe-step"><span class="flow-n">4</span><h3><a href="{{ url_for('stage_page', slug='analisis') }}">Analisis</a></h3>
+        <ol><li><b>Segmentasi</b>: ambang Otsu + morfologi → mask massa</li>
+          <li><b>Ekstraksi fitur</b>: bentuk, tepi, densitas, tekstur → {{ cm.n_features if cm and cm.n_features else '±1.900' }} angka</li>
+          <li><b>Klasifikasi</b>: {{ cm.model_name if cm else 'model ML' }} → peluang ganas</li></ol>
+        <div class="pipe-out">Output: peluang ganas 0–100%</div></div>
+      <div class="pipe-arrow">›</div>
+      <div class="pipe-step"><span class="flow-n">5</span><h3><a href="{{ url_for('stage_page', slug='visualisasi') }}">Visualisasi & interpretasi</a></h3>
+        <ul><li>Bandingkan dengan ambang rujukan</li><li>Rekomendasi: rujuk biopsi / pantau</li><li>Tabel ciri: mirip jinak atau ganas</li><li>Peta perhatian + laporan PDF</li></ul>
+        <div class="pipe-out">Output: keputusan yang bisa dijelaskan</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+  <div class="card-head"><div><h2>Bagaimana jinak dan ganas dibedakan</h2>
+    <p>Mengikuti kriteria BI-RADS yang dipakai radiolog untuk menilai massa pada mamografi.</p></div></div>
+  <div class="card-pad stack">
+    <div class="bi-grid">
+      <div class="bi lo"><h3>Cenderung jinak</h3><ul>
+        <li><b>Bentuk</b> bulat atau oval</li><li><b>Tepi</b> tegas, halus (circumscribed)</li>
+        <li>Tidak berduri, sedikit lekukan</li><li>Isi massa relatif seragam</li></ul></div>
+      <div class="bi hi"><h3>Curiga ganas</h3><ul>
+        <li><b>Bentuk</b> tidak beraturan (irregular)</li><li><b>Tepi</b> kabur atau berduri (spiculated)</li>
+        <li>Banyak lekukan/duri yang menjalar ke jaringan sekitar</li><li>Lebih padat, isi tidak seragam</li></ul></div>
+    </div>
+    <p class="small muted">Komputer tidak "melihat" bentuk seperti manusia. Setelah massa disegmentasi, tiap kriteria di atas diubah
+      menjadi angka dengan rumus, lalu dibandingkan dengan nilai khas pada ribuan massa yang sudah terbukti jinak/ganas lewat biopsi.</p>
+    {% if ref %}
+    <div class="table-scroll"><table class="feat-table">
+      <thead><tr><th>Ciri (rumus)</th><th>Arti</th><th class="num">Khas jinak<br><span style="text-transform:none">median (Q1–Q3)</span></th>
+        <th class="num">Khas ganas<br><span style="text-transform:none">median (Q1–Q3)</span></th><th>Lebih tinggi pada</th><th class="num">AUC</th></tr></thead>
+      <tbody>
+      {% for k in radio_keys(ref) %}{% set r = ref[k.key] %}
+        <tr class="{{ 'weak' if r.auc < 0.55 }}">
+          <td>{{ k.label }}</td><td class="small muted" style="max-width:340px">{{ k.how }}</td>
+          <td class="num">{{ k.fmt.format(r.benign[1])|replace('.', ',') }} <span class="muted small">({{ k.fmt.format(r.benign[0])|replace('.', ',') }}–{{ k.fmt.format(r.benign[2])|replace('.', ',') }})</span></td>
+          <td class="num">{{ k.fmt.format(r.malignant[1])|replace('.', ',') }} <span class="muted small">({{ k.fmt.format(r.malignant[0])|replace('.', ',') }}–{{ k.fmt.format(r.malignant[2])|replace('.', ',') }})</span></td>
+          <td>{% if r.auc < 0.55 %}<span class="muted small">tidak jelas</span>{% else %}<span class="badge badge-{{ 'tinggi' if r.higher_in == 'malignant' else 'rendah' }}">{{ 'ganas' if r.higher_in == 'malignant' else 'jinak' }}</span>{% endif %}</td>
+          <td class="num">{{ '%.2f'|format(r.auc)|replace('.', ',') }}</td></tr>
+      {% endfor %}
+      </tbody></table></div>
+    <p class="small muted">Dihitung dari {{ cm.n_train }} citra latih. AUC = seberapa baik satu ciri saja memisahkan jinak dan ganas
+      (0,5 = tidak membedakan, 1 = sempurna). Model menggabungkan semua ciri, sehingga hasilnya lebih baik daripada satu ciri.</p>
+    {% else %}
+    <div class="alert alert-info"><div>Tabel nilai khas jinak vs ganas muncul setelah model ML klasik dilatih dengan versi ini (menu Latih Model).</div></div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head"><div><h2>Alur pelatihan model</h2><p>Dilakukan sekali di menu Latih Model, sebelum aplikasi dipakai.</p></div></div>
+  <div class="card-pad">
+    <ol class="train-flow">
+      <li><b>Dataset</b>: CBIS-DDSM, massa dengan label hasil biopsi (jinak/ganas). Konverter memotong tiap massa dari mamografi utuh memakai mask radiolog.</li>
+      <li><b>Preprocessing & processing</b>: langkah yang sama persis dengan saat analisis (median filter, CLAHE, ukuran 512).</li>
+      <li><b>Segmentasi & ekstraksi fitur</b> otomatis untuk setiap citra.</li>
+      <li><b>Pembagian data</b>: split resmi train/test CBIS-DDSM; citra satu pasien tidak pernah terpisah ke data latih dan uji.</li>
+      <li><b>Pemilihan model</b>: Logistic Regression, Random Forest, dan Gradient Boosting dibandingkan dengan validasi silang 5-fold berkelompok pada data latih; yang terbaik dipilih{% if cm %} (<b>{{ cm.model_name }}</b>){% endif %}.</li>
+      <li><b>Ambang rujukan</b> dipilih agar ≥90% kasus ganas di data latih tertangkap.</li>
+      <li><b>Uji akhir</b> sekali pada data uji resmi yang tidak pernah dilihat model{% if cm and cm.metrics_test %}: AUC <b>{{ cm.metrics_test.auc_malignant|num }}</b>{% if cm.metrics_test.auc_ci95 %} (95% CI {{ cm.metrics_test.auc_ci95[0]|num }}–{{ cm.metrics_test.auc_ci95[1]|num }}){% endif %}{% endif %}.</li>
+    </ol>
+  </div>
+</div>
+{% endblock %}

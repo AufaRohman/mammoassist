@@ -1,0 +1,2 @@
+Letakkan citra mamografi normal di folder ini (PNG, JPG, BMP, TIFF, PGM, atau DICOM).
+File mask dengan nama berisi "_mask" akan dilewati otomatis.

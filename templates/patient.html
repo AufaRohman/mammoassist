@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Pasien {{ code }}{% endblock %}
+{% block content %}
+{% set first = exams[0] %}{% set last = exams[-1] %}
+<div class="page-head">
+  <div>
+    <div class="small"><a href="{{ url_for('history') }}">← Riwayat Pasien</a></div>
+    <h1 style="margin-top:6px">Pasien {{ code }}</h1>
+    <p>{{ exams|length }} pemeriksaan · {{ first.exam_date }} sampai {{ last.exam_date }}</p>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('index') }}">Tambah pemeriksaan</a>
+</div>
+
+<div class="grid-cards" style="margin-bottom:16px">
+  <div class="card stat"><div class="l">Hasil terakhir</div>
+    <div style="margin-top:8px"><span class="badge badge-{{ last.risk }}">{{ {'tinggi':'Risiko tinggi','tinjau':'Perlu ditinjau','rendah':'Risiko rendah'}[last.risk] }}</span></div>
+    <div class="d">{{ last.exam_date }}</div></div>
+  <div class="card stat"><div class="l">Peluang ganas terakhir</div><div class="v">{{ last.p_malignant|pct }}</div>
+    {% if exams|length > 1 %}{% set dlt = last.p_malignant - first.p_malignant %}
+    <div class="d"><span class="{{ 'delta-up' if dlt > 0.02 else 'delta-down' if dlt < -0.02 else '' }}">{{ '+' if dlt > 0 else '' }}{{ (dlt * 100)|round(1)|string|replace('.', ',') }} poin</span> sejak pemeriksaan pertama</div>{% endif %}</div>
+  <div class="card stat"><div class="l">Area perhatian terakhir</div><div class="v">{{ last.hotspot|pct }}</div>
+    <div class="d">dari jaringan payudara</div></div>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+  <div class="card-head"><div><h2>Tren peluang keganasan</h2><p>Garis putus-putus adalah ambang rujukan model.</p></div></div>
+  <div class="card-pad chart-box" id="chart"></div>
+</div>
+
+{% if exams|length > 1 %}
+<div class="card" style="margin-bottom:16px">
+  <div class="card-head">
+    <div><h2>Bandingkan dua pemeriksaan</h2><p>Perubahan keluaran model antarwaktu, bukan pengukuran ukuran tumor.</p></div>
+    <div class="row">
+      <select id="cmp-a" style="width:auto"></select><span class="muted">→</span><select id="cmp-b" style="width:auto"></select>
+    </div>
+  </div>
+  <div class="card-pad stack">
+    <div class="compare" id="compare"></div>
+    <div id="compare-summary"></div>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-head"><h2>Daftar pemeriksaan</h2></div>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Tanggal</th><th>Kelas paling mungkin</th><th class="num">Peluang ganas</th><th>Hasil</th><th>Model</th><th>Catatan</th><th></th></tr></thead>
+    <tbody>
+    {% for e in exams|reverse %}
+      <tr id="row-{{ e.id }}">
+        <td>{{ e.exam_date }}<div class="small muted">#{{ e.id }}</div></td>
+        <td>{{ CLASS_LABELS[e.pred_class] }}</td>
+        <td class="num">{{ e.p_malignant|pct }}</td>
+        <td><span class="badge badge-{{ e.risk }}">{{ {'tinggi':'Risiko tinggi','tinjau':'Perlu ditinjau','rendah':'Risiko rendah'}[e.risk] }}</span></td>
+        <td class="small">{{ e.model_name or 'ML klasik' }}</td>
+        <td class="small" style="max-width:260px">{{ e.note or '–' }}</td>
+        <td class="num" style="white-space:nowrap">
+          <a class="btn btn-ghost btn-sm" href="{{ url_for('exam_report', exam_id=e.id) }}" target="_blank">PDF</a>
+          <button class="btn btn-danger btn-sm" data-del="{{ e.id }}">Hapus</button>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+window.EXAMS = {{ exams | tojson }};
+window.CLASS_LABELS = {{ CLASS_LABELS | tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/patient.js') }}"></script>
+{% endblock %}

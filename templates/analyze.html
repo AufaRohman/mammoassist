@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% block title %}Analisis{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Analisis Mamografi</h1>
+    <p>Unggah citra mamografi pasien dengan temuan tumor{% if model_info.input_type == 'roi' %}, tandai area massanya,{% endif %} untuk memperkirakan peluang keganasan dan rekomendasi tindak lanjut.</p>
+  </div>
+</div>
+
+{% if not engine_status.active %}
+<div class="alert alert-warn" style="margin-bottom:16px">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+  <div><strong>Belum ada model yang terlatih.</strong> Siapkan dataset dengan <span class="mono">Siapkan CBIS-DDSM.bat</span>
+    (atau letakkan citra di folder <span class="mono">data/benign</span> dan <span class="mono">data/malignant</span>), lalu buka
+    <a href="{{ url_for('train_page') }}">Latih Model</a>.</div>
+</div>
+{% endif %}
+
+<div class="grid-2">
+  <!-- Kolom input -->
+  <form class="card" id="form" autocomplete="off" novalidate>
+    <div class="card-head"><div><h2>Data pemeriksaan</h2><p>Semua data tersimpan hanya di laptop ini.</p></div></div>
+    <div class="card-pad stack">
+      <label class="field">Kode pasien (anonim)
+        <div class="input-group">
+          <input type="text" name="patient_code" id="code" placeholder="mis. P-0001" maxlength="24" required>
+          <button type="button" class="btn btn-ghost btn-sm" id="gen-code" title="Buat kode acak">Buat kode</button>
+        </div>
+        <span class="hint">Jangan memakai nama asli. Kode yang sama dipakai untuk memantau pasien dari waktu ke waktu.</span>
+      </label>
+      <label class="field">Tanggal pemeriksaan
+        <input type="date" name="exam_date" id="exam-date" value="{{ today }}" max="{{ today }}">
+      </label>
+
+      <div>
+        <div class="field" style="margin-bottom:6px">Citra mamografi</div>
+        <div class="dropzone" id="drop" tabindex="0" role="button" aria-label="Pilih atau tarik file mamografi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 9l5-5 5 5M12 4v12"/></svg>
+          <strong>Tarik file ke sini atau klik untuk memilih</strong>
+          <span class="hint">PNG, JPG, BMP, TIFF, PGM, atau DICOM (.dcm), maks. 40 MB</span>
+        </div>
+        <div class="file-chip" id="chip" hidden>
+          <img id="thumb" alt="">
+          <div style="min-width:0;flex:1"><div class="name" id="fname"></div><div class="hint" id="fsize"></div></div>
+          <button type="button" class="btn btn-ghost btn-sm" id="clear">Ganti</button>
+        </div>
+        <input type="file" id="file" name="file" accept=".png,.jpg,.jpeg,.bmp,.tif,.tiff,.pgm,.dcm" hidden>
+        {% if model_info.input_type == 'roi' %}
+        <div class="mark-status" id="mark-status" hidden></div>
+        {% endif %}
+      </div>
+
+      <label class="field">Catatan klinis <span class="hint">(opsional, misalnya hasil USG sebelumnya)</span>
+        <textarea name="note" id="note" maxlength="500" placeholder="mis. Massa 1,8 cm kuadran atas luar pada USG, BI-RADS 4"></textarea>
+      </label>
+
+      <div class="field-error" id="form-error" hidden></div>
+      <button class="btn btn-primary btn-block" id="submit" type="submit" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        Analisis citra</button>
+      {% if has_data and engine_status.active %}
+      <button class="btn btn-ghost btn-block" id="sample" type="button">Coba dengan contoh acak dari dataset</button>
+      {% endif %}
+    </div>
+  </form>
+
+  <!-- Kolom hasil -->
+  <section id="result-area">
+    <div class="card" id="empty">
+      <div class="empty">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="12" cy="12" r="4"/><path d="M12 8v.01"/></svg>
+        <h2 style="color:var(--ink)">Hasil analisis akan tampil di sini</h2>
+        <ol class="steps">
+          <li><span class="step-n">1</span>Isi kode pasien anonim dan tanggal pemeriksaan.</li>
+          <li><span class="step-n">2</span>Unggah citra mamografi.</li>
+          {% if model_info.input_type == 'roi' %}<li><span class="step-n">3</span>Tandai area massa dengan menarik kotak di atas citra (lokasi dari hasil USG atau penilaian radiolog).</li>{% endif %}
+          <li><span class="step-n">{{ 4 if model_info.input_type == 'roi' else 3 }}</span>Tinjau peluang keganasan, peta perhatian model, dan rekomendasi. Unduh laporan PDF bila perlu.</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="card" id="marker" hidden>
+      <div class="card-head">
+        <div><h2>Tandai area tumor</h2><p>Tarik kotak yang mengelilingi massa, sisakan sedikit jaringan di sekelilingnya. Tarik ulang untuk mengganti.</p></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="mark-clear" disabled>Hapus kotak</button>
+      </div>
+      <div class="card-pad stack">
+        <div class="mark-wrap">
+          <div class="mark-stage" id="stage">
+            <img id="mark-img" alt="Pratinjau mamografi untuk menandai area tumor" draggable="false">
+            <div class="mark-box" id="mark-box" hidden></div>
+          </div>
+          <div class="loading" id="mark-loading"><div class="spinner"></div>Menyiapkan pratinjau…</div>
+        </div>
+        <div class="row small">
+          <span id="mark-info" class="muted">Belum ada area yang ditandai.</span>
+          <span class="spacer"></span>
+          <label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" id="already-roi" style="accent-color:var(--brand)">Gambar ini sudah berupa potongan area tumor</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="loading" hidden>
+      <div class="loading"><div class="spinner"></div><div id="loading-text">Memproses citra…</div></div>
+    </div>
+
+    <div class="stack" id="result" hidden>
+      <div class="result-hero" id="hero">
+        <div class="hero-top">
+          <div>
+            <div class="hero-label">Peluang ganas</div>
+            <div class="big-num" id="p-mal">–</div>
+          </div>
+          <div style="text-align:right">
+            <div id="risk-badge"></div>
+            <div class="small muted" style="margin-top:6px" id="pred-line"></div>
+          </div>
+        </div>
+        <div class="gauge" aria-hidden="true"><span class="gauge-thr" id="g-thr"></span><span class="gauge-mark" id="g-mark"></span></div>
+        <div class="gauge-legend"><span>0%</span><span id="thr-text"></span><span>100%</span></div>
+        <p class="rec" id="rec"></p>
+        <div class="meta" id="meta"></div>
+      </div>
+
+      <div class="alert alert-warn" id="warnings" hidden></div>
+      <div class="alert alert-info truth" id="truth" hidden></div>
+
+      <div class="card" id="flow-card">
+        <div class="card-head">
+          <div><h2>Alur pemrosesan citra</h2>
+            <p>Lima tahap yang dilalui citra ini, dari input sampai hasil keluar.</p></div>
+        </div>
+        <div class="flow-strip" id="flow-strip"></div>
+        <div class="card-pad"><ol class="flow" id="flow"></ol></div>
+      </div>
+
+      <div class="card" id="why-card" hidden>
+        <div class="card-head">
+          <div><h2>Bagaimana jinak dan ganas dibedakan</h2>
+            <p>Ciri massa yang diukur dari hasil segmentasi, dibandingkan dengan nilai khas massa jinak dan ganas di data latih.</p></div>
+        </div>
+        <div class="card-pad stack">
+          <div id="why-summary"></div>
+          <div class="table-scroll"><table class="feat-table" id="feat-table"></table></div>
+          <p class="small muted" id="why-note"></p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Peluang per kelas</h2></div>
+        <div class="card-pad" id="probs" style="padding-top:8px;padding-bottom:8px"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div><h2>Citra</h2><p id="hotspot-text"></p></div>
+          <div class="tabs" role="tablist">
+            <button type="button" class="on" data-view="heat">Peta perhatian</button>
+            <button type="button" data-view="orig">Citra asli</button>
+          </div>
+        </div>
+        <div class="card-pad stack">
+          <div class="viewer" id="viewer-heat">
+            <img id="img-proc" alt="Citra terproses">
+            <img id="img-heat" alt="Peta perhatian model">
+          </div>
+          <div class="viewer" id="viewer-orig" hidden><img id="img-orig" alt="Citra asli"></div>
+          <div class="row" id="heat-controls">
+            <span class="small muted">Transparansi peta</span>
+            <input type="range" id="opacity" min="0" max="100" value="80" style="flex:1;max-width:220px">
+            <span class="spacer"></span>
+            <div class="heat-legend">pengaruh rendah <span class="scale"></span> tinggi</div>
+          </div>
+          <p class="small muted">Peta perhatian menunjukkan bagian citra yang paling memengaruhi keputusan model. Ini membantu memeriksa alasan model, bukan batas tumor yang sebenarnya.</p>
+        </div>
+      </div>
+
+      <div class="row">
+        <a class="btn btn-primary" id="pdf" href="#" target="_blank">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12m0 0-4-4m4 4 4-4M5 20h14"/></svg>
+          Unduh laporan PDF</a>
+        <a class="btn btn-ghost" id="history-link" href="#">Lihat riwayat pasien</a>
+        <span class="spacer"></span>
+        <button class="btn btn-ghost" id="again" type="button">Analisis baru</button>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>window.CLASS_LABELS = {{ CLASS_LABELS | tojson }}; window.MODEL_INFO = {{ model_info | tojson }};</script>
+<script src="{{ url_for('static', filename='js/analyze.js') }}"></script>
+{% endblock %}
